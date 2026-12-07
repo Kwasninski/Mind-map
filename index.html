@@ -1,0 +1,1970 @@
+<!DOCTYPE html>
+<!-- Mapa myśli – wersja 1.5 (3.12.2026) -->
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa myśli</title>
+<style>
+:root { --bg:#f6f5f1; --panel:#ffffff; --text:#1f2328; --muted:#6b7280; --border:#e3e1da; --hover:#f0eee8; --accent:#2f6fde; --accentBg:#e8f0fd; }
+body.dark { --bg:#17181b; --panel:#222428; --text:#e8e8ea; --muted:#9aa0a6; --border:#34373d; --hover:#2d3036; --accent:#6ea0ff; --accentBg:#25324a; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Ubuntu, Cantarell, sans-serif; }
+#canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; }
+#canvas.panning, #canvas.dragging { cursor:grabbing; }
+#canvas [data-id], #canvas [data-toggle] { cursor:pointer; }
+#canvas.dragging [data-id] { cursor:grabbing; }
+.tg { opacity:0; transition:opacity .12s; }
+.nw:hover .tg, .nw.sel .tg { opacity:1; }
+
+#toolbar { position:fixed; top:10px; left:10px; right:10px; margin:0 auto; width:fit-content; justify-content:center; z-index:10; display:flex; flex-wrap:wrap; align-items:center; gap:2px;
+  background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:5px; box-shadow:0 4px 18px rgba(0,0,0,.08); }
+button { font:inherit; font-size:13px; color:var(--text); background:transparent; border:0; border-radius:8px; padding:0 10px; height:30px;
+  cursor:pointer; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; line-height:1; }
+button:hover:not(:disabled) { background:var(--hover); }
+button:disabled { opacity:.35; cursor:default; }
+button svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.sep { width:1px; height:20px; background:var(--border); margin:0 4px; }
+.dd { position:relative; }
+.menu { display:none; position:absolute; top:calc(100% + 8px); left:0; z-index:20; min-width:190px; background:var(--panel);
+  border:1px solid var(--border); border-radius:10px; padding:5px; box-shadow:0 10px 28px rgba(0,0,0,.14); }
+.menu.open { display:block; }
+.menu > button { width:100%; justify-content:flex-start; }
+.menu .kb { margin-left:auto; color:var(--muted); font-size:12px; padding-left:16px; }
+.mh { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); padding:10px 10px 4px; }
+.mline { height:1px; background:var(--border); margin:5px 2px; }
+#mainMenu { width:330px; max-height:calc(100vh - 80px); overflow:auto; }
+#mapName { max-width:240px; font-weight:600; }
+#mapName span { overflow:hidden; text-overflow:ellipsis; }
+.mapitem { display:flex; align-items:center; gap:4px; border-radius:8px; padding:2px 2px 2px 10px; cursor:pointer; }
+.mapitem:hover { background:var(--hover); }
+.mapitem.cur { background:var(--accentBg); }
+.mapitem .mi { flex:1; min-width:0; padding:5px 0; }
+.mapitem .mn { font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mapitem.cur .mn { font-weight:600; }
+.mapitem .md { font-size:11px; color:var(--muted); margin-top:2px; }
+.mapitem button { width:28px; height:28px; padding:0; justify-content:center; color:var(--muted); opacity:0; }
+.mapitem:hover button, .mapitem.cur button { opacity:1; }
+.mapitem button:hover { color:var(--text); }
+.swatches { display:grid; grid-template-columns:repeat(5, 26px); gap:8px; padding:8px; }
+.sw { width:26px; height:26px; padding:0; border-radius:50%; border:2px solid rgba(0,0,0,.08); }
+.sw:hover { transform:scale(1.12); }
+.menu-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 4px 2px; border-top:1px solid var(--border); margin-top:2px; }
+.menu-row label { font-size:13px; display:flex; align-items:center; gap:8px; padding:0 6px; }
+input[type=color] { width:28px; height:24px; border:0; padding:0; background:none; cursor:pointer; }
+.dot { width:12px; height:12px; border-radius:50%; display:inline-block; background:#999; }
+
+#zoombar { position:fixed; right:12px; bottom:12px; z-index:10; display:flex; gap:2px; background:var(--panel); border:1px solid var(--border);
+  border-radius:10px; padding:4px; box-shadow:0 4px 14px rgba(0,0,0,.07); }
+#zoomLabel { min-width:58px; justify-content:center; font-variant-numeric:tabular-nums; }
+#hint { position:fixed; left:14px; bottom:16px; font-size:12px; color:var(--muted); pointer-events:none; z-index:5; }
+@media (max-width: 1000px) { #hint { display:none; } }
+
+#editor { position:absolute; display:none; z-index:6; margin:0; padding:0; border:0; outline:none; resize:none; overflow:hidden; background:transparent;
+  white-space:pre-wrap; overflow-wrap:break-word; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Ubuntu, Cantarell, sans-serif; }
+
+#saveDlg { position:fixed; inset:0; z-index:35; background:rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; padding:20px; }
+#saveDlg[hidden] { display:none; }
+#mapsDlg { position:fixed; inset:0; z-index:34; background:rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; padding:20px; }
+#mapsDlg[hidden] { display:none; }
+#mapsDlg .dlg { max-width:560px; display:flex; flex-direction:column; max-height:calc(100vh - 40px); }
+.dlg-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.dlg-head h2 { margin:0; }
+.dlg-head button { width:32px; padding:0; justify-content:center; }
+.mtools { display:flex; gap:8px; margin-bottom:10px; }
+.mtools .fname { flex:1; }
+.mtools select { font:inherit; font-size:13px; color:var(--text); background:var(--bg); border:1.5px solid var(--border); border-radius:9px; padding:0 8px; height:40px; }
+#mapsList { overflow:auto; min-height:120px; border-top:1px solid var(--border); border-bottom:1px solid var(--border); padding:6px 0; }
+#mapsList .empty { color:var(--muted); font-size:13px; padding:24px 10px; text-align:center; }
+#mapsPager { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:10px; font-size:12px; color:var(--muted); min-height:40px; }
+#mapsPager span { flex:1; text-align:center; }
+.allmaps { color:var(--accent) !important; }
+.dlg { background:var(--panel); color:var(--text); border-radius:14px; padding:20px 22px 16px; width:100%; max-width:440px; box-shadow:0 20px 50px rgba(0,0,0,.25); }
+.dlg h2 { margin:0 0 14px; font-size:17px; }
+.dlg label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+.fname { display:flex; align-items:center; border:1.5px solid var(--border); border-radius:9px; background:var(--bg); padding:0 10px; }
+.fname:focus-within { border-color:var(--accent); }
+.fname input { flex:1; min-width:0; font:inherit; font-size:15px; color:var(--text); background:transparent; border:0; outline:none; padding:9px 0; }
+.fname span { color:var(--muted); font-size:15px; padding-left:2px; }
+.dlg .note { font-size:12px; color:var(--muted); margin:8px 0 16px; line-height:1.45; }
+.dlg-btns { display:flex; justify-content:flex-end; gap:8px; }
+.dlg-btns button { height:34px; padding:0 16px; font-size:14px; }
+button.primary { background:var(--accent); color:#fff; }
+button.primary:hover:not(:disabled) { background:var(--accent); filter:brightness(1.08); }
+#help { position:fixed; inset:0; z-index:30; background:rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; padding:20px; }
+#help[hidden] { display:none; }
+.helpbox { background:var(--panel); color:var(--text); border-radius:14px; padding:22px 26px; max-width:620px; width:100%; max-height:88vh; overflow:auto;
+  box-shadow:0 20px 50px rgba(0,0,0,.25); font-size:14px; line-height:1.5; }
+.helpbox h2 { margin:0 0 12px; font-size:18px; }
+.helpbox h3 { margin:16px 0 6px; font-size:14px; color:var(--muted); font-weight:600; }
+.helpbox table { border-collapse:collapse; width:100%; }
+.helpbox td { padding:4px 0; vertical-align:top; }
+.helpbox td:first-child { white-space:nowrap; padding-right:16px; }
+.helpbox p { margin:6px 0; }
+kbd { font-family:inherit; font-size:12px; background:var(--hover); border:1px solid var(--border); border-bottom-width:2px; border-radius:5px; padding:1px 6px; }
+.helpbox .close { float:right; }
+
+#iconMenu { width:236px; }
+#colorMenu { width:300px; }
+.icgrid { display:grid; grid-template-columns:repeat(5, 38px); gap:4px; padding:2px 8px 6px; }
+.icb { width:38px; height:34px; padding:0; justify-content:center; border:1.5px solid transparent; }
+.icb.on, .lwb.on { border-color:var(--accent); background:var(--accentBg); }
+.icb svg { width:22px; height:22px; fill:initial; stroke:none; }
+.lwrow { display:flex; flex-wrap:wrap; gap:4px; padding:2px 8px 8px; }
+.lwb { height:30px; padding:0 8px; border:1.5px solid transparent; }
+.lwb svg { width:40px; height:16px; stroke:currentColor; fill:none; }
+#spotbar { position:fixed; left:10px; right:10px; margin:0 auto; width:fit-content; top:62px; z-index:9; display:flex; align-items:center; gap:4px; flex-wrap:wrap; justify-content:center;
+  background:var(--panel); border:1.5px solid var(--accent); border-radius:12px; padding:4px 6px 4px 12px; box-shadow:0 6px 18px rgba(0,0,0,.12); font-size:13px; max-width:calc(100vw - 20px); }
+#spotbar[hidden] { display:none; }
+#spotbar .spi { width:16px; height:16px; fill:none; stroke:var(--accent); stroke-width:2.2; flex:none; }
+#spotName { max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+button.active { background:var(--accentBg); color:var(--accent); }
+.mver { display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--muted); padding:8px 10px 4px; border-top:1px solid var(--border); margin-top:6px; }
+.mver button { height:24px; font-size:11px; padding:0 8px; color:var(--accent); }
+.ver { font-size:12px; font-weight:500; color:var(--muted); margin-left:8px; }
+.chlog { margin:4px 0 0; padding:0; list-style:none; }
+.chlog li { margin:0 0 10px; }
+.chlog b { display:inline-block; min-width:52px; }
+.chlog .d { color:var(--muted); font-size:12px; }
+.chlog ul { margin:3px 0 0 18px; padding:0; }
+#linkbar { position:absolute; z-index:9; display:flex; gap:2px; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:4px;
+  box-shadow:0 6px 18px rgba(0,0,0,.12); transform:translate(-50%, calc(-100% - 14px)); }
+#linkbar[hidden] { display:none; }
+#linkbar button { height:28px; padding:0 9px; }
+#canvas.linking, #canvas.linking [data-id] { cursor:crosshair; }
+#canvas [data-link], #canvas [data-linkhandle] { cursor:pointer; }
+#toast { position:fixed; left:50%; bottom:28px; z-index:40; transform:translate(-50%, 16px); opacity:0; transition:opacity .2s, transform .2s;
+  background:#1f2328; color:#fff; padding:9px 16px; border-radius:9px; font-size:13px; pointer-events:none; }
+body.dark #toast { background:#e8e8ea; color:#17181b; }
+#toast.show { opacity:1; transform:translate(-50%, 0); }
+</style>
+</head>
+<body>
+
+<svg id="canvas" xmlns="http://www.w3.org/2000/svg"><g id="vp"></g></svg>
+<textarea id="editor" spellcheck="true" rows="1"></textarea>
+
+<div id="toolbar">
+  <div class="dd">
+    <button data-act="mainMenu" title="Menu – mapy, pliki, eksport"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Menu</button>
+    <div class="menu" id="mainMenu"></div>
+  </div>
+  <button data-act="rename" id="mapName" title="Kliknij, aby zmienić nazwę mapy"><span></span></button>
+  <span class="sep"></span>
+  <button data-act="undo" id="bUndo" title="Cofnij (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+  <button data-act="redo" id="bRedo" title="Ponów (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+  <span class="sep"></span>
+  <button data-act="mainTopic" title="Dodaj nowy temat główny na tej mapie (Ctrl+Enter lub dwuklik na tle)">+ Temat główny</button>
+  <button data-act="child" title="Dodaj podtemat (Tab)">+ Podtemat</button>
+  <button data-act="sibling" title="Dodaj temat obok (Enter)">+ Obok</button>
+  <button data-act="link" title="Połącz zaznaczony temat strzałką z innym (Ctrl+K)"><svg viewBox="0 0 24 24"><path d="M5 19 19 5"/><path d="M10 5h9v9"/></svg>Strzałka</button>
+  <div class="dd">
+    <button data-act="iconMenu" title="Ikony do oznaczania tematu: priorytet, postęp, znaczniki"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.4l-5.1 2.8 1.1-5.7-4.3-4 5.8-.7z"/></svg>Ikony ▾</button>
+    <div class="menu" id="iconMenu"></div>
+  </div>
+  <button data-act="spot" id="bSpot" title="Spotlight – wyróżnij zaznaczony temat z jego gałęziami i powiązaniami (Ctrl+.)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Spotlight</button>
+  <button data-act="delete" id="bDelete" title="Usuń temat z podtematami (Delete)">Usuń</button>
+  <div class="dd">
+    <button data-act="colorMenu" title="Kolor i grubość linii"><span class="dot" id="curColor"></span>Styl ▾</button>
+    <div class="menu" id="colorMenu">
+      <div class="mh">Kolor</div>
+      <div class="swatches" id="swatches"></div>
+      <div class="menu-row">
+        <button data-color="auto">Domyślny</button>
+        <label>Własny <input type="color" id="customColor" value="#2f81f7"></label>
+      </div>
+      <div class="mh" id="lwTitle">Grubość linii</div>
+      <div class="lwrow" id="lwRow"></div>
+      <div class="mh">Wszystkie linie na tej mapie</div>
+      <div class="lwrow" id="lsRow"></div>
+    </div>
+  </div>
+  <span class="sep"></span>
+  <button data-act="tidy" title="Wyrównaj układ – usuwa ręczne przesunięcia podtematów">Uporządkuj</button>
+  <button data-act="theme" title="Tryb jasny / ciemny"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+  <button data-act="help" title="Skróty i pomoc (F1)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.4"/><path d="M12 17h.01"/></svg></button>
+</div>
+
+<div id="zoombar">
+  <button data-act="zoomOut" title="Pomniejsz (Ctrl −)">−</button>
+  <button data-act="fit" id="zoomLabel" title="Dopasuj do ekranu (Ctrl+0)">100%</button>
+  <button data-act="zoomIn" title="Powiększ (Ctrl +)">+</button>
+</div>
+
+<div id="hint">Tab – podtemat · Enter – temat obok · dwuklik na tle – nowy temat główny · Ctrl+K – strzałka · pisz, aby edytować · Del – usuń · F1 – pomoc</div>
+
+<div id="help" hidden>
+  <div class="helpbox">
+    <button class="close" data-act="help" title="Zamknij (Esc)">✕</button>
+    <h2>Mapa myśli – pomoc <span class="ver" id="helpVer"></span></h2>
+    <h3>Tworzenie i edycja</h3>
+    <table>
+      <tr><td><kbd>Tab</kbd></td><td>dodaj podtemat do zaznaczonego tematu</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>dodaj temat obok (na tym samym poziomie)</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd>, dwuklik na tle</td><td>nowy temat główny na tej samej mapie</td></tr>
+      <tr><td>zacznij pisać, <kbd>F2</kbd> lub dwuklik</td><td>edytuj tekst tematu</td></tr>
+      <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>nowa linia w trakcie edycji</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>anuluj edycję</td></tr>
+      <tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>usuń temat razem z podtematami</td></tr>
+      <tr><td><kbd>Spacja</kbd></td><td>zwiń lub rozwiń gałąź</td></tr>
+    </table>
+    <h3>Poruszanie się</h3>
+    <table>
+      <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>przechodzenie między tematami</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd></td><td>zmiana kolejności tematu</td></tr>
+      <tr><td>kółko myszy</td><td>przewijanie widoku</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+kółko, <kbd>Ctrl</kbd>+<kbd>+</kbd>/<kbd>−</kbd></td><td>powiększanie i pomniejszanie</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>0</kbd></td><td>dopasuj mapę do ekranu</td></tr>
+    </table>
+    <h3>Mysz</h3>
+    <table>
+      <tr><td>przeciągnij tło</td><td>przesuń widok</td></tr>
+      <tr><td>przeciągnij temat</td><td>zmień jego położenie (razem z podtematami); temat główny przesuwa całe swoje drzewo</td></tr>
+      <tr><td>upuść temat na innym</td><td>przenieś go jako podtemat tamtego (działa też między drzewami)</td></tr>
+      <tr><td><kbd>Shift</kbd> + upuść na tle</td><td>odłącz temat i zrób z niego osobny temat główny</td></tr>
+      <tr><td>kółko przy krawędzi tematu</td><td>zwiń / rozwiń gałąź</td></tr>
+    </table>
+    <h3>Strzałki między tematami</h3>
+    <table>
+      <tr><td>przycisk <b>Strzałka</b> lub <kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>połącz zaznaczony temat z innym – potem kliknij temat docelowy (<kbd>Esc</kbd> anuluje)</td></tr>
+      <tr><td>niebieska kropka ↗ przy zaznaczonym temacie</td><td>przeciągnij ją na inny temat, aby od razu narysować strzałkę</td></tr>
+      <tr><td>kliknij strzałkę</td><td>zaznacz ją – pojawi się panel: opis, rodzaj grotów, odwrócenie, usunięcie</td></tr>
+      <tr><td>przeciągnij strzałkę</td><td>zmień jej wygięcie</td></tr>
+      <tr><td>dwuklik, <kbd>F2</kbd> lub <kbd>Enter</kbd></td><td>opis zaznaczonej strzałki</td></tr>
+      <tr><td><kbd>Delete</kbd></td><td>usuń zaznaczoną strzałkę</td></tr>
+      <tr><td>menu <b>Kolor</b></td><td>zmień kolor zaznaczonej strzałki</td></tr>
+    </table>
+    <h3>Ikony</h3>
+    <table>
+      <tr><td>menu <b>Ikony</b></td><td>dodaj lub zdejmij ikonę z zaznaczonego tematu: priorytet 1–5, postęp, znaczniki (✓, ✗, ?, !, gwiazdka, pomysł, flaga, ryzyko, termin…)</td></tr>
+      <tr><td>kliknij ikonę postępu na temacie</td><td>przełącz postęp: 0% → 25% → 50% → 75% → zrobione</td></tr>
+    </table>
+    <h3>Spotlight</h3>
+    <table>
+      <tr><td>przycisk <b>Spotlight</b> lub <kbd>Ctrl</kbd>+<kbd>.</kbd></td><td>wyróżnij zaznaczony temat z całą jego gałęzią; reszta mapy przygasa, a ścieżka do tematu głównego jest półprzezroczysta</td></tr>
+      <tr><td>☑ Powiązane strzałkami</td><td>pokazuje też tematy połączone strzałkami z wyróżnioną gałęzią (opcjonalnie razem z ich podtematami)</td></tr>
+      <tr><td><kbd>Esc</kbd> lub „Pokaż całość”</td><td>wyłącz spotlight</td></tr>
+    </table>
+    <h3>Styl: kolor i grubość linii</h3>
+    <table>
+      <tr><td>menu <b>Styl</b></td><td>kolor oraz grubość linii zaznaczonego tematu (dotyczy jego gałęzi i podtematów) albo zaznaczonej strzałki; niżej – grubość wszystkich linii na mapie naraz</td></tr>
+    </table>
+    <h3>Schowek i historia</h3>
+    <table>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd></td><td>kopiuj, wytnij, wklej gałąź; można też wkleić listę punktowaną (np. z notatek) – wcięcia staną się poziomami</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>cofnij / ponów (osobno dla każdej mapy, do zamknięcia karty)</td></tr>
+    </table>
+    <h3>Mapy i zapisywanie</h3>
+    <p>W <b>Menu</b> masz listę swoich map. „Nowa mapa” tworzy osobną, pustą mapę – poprzednia zostaje na liście. Kliknięcie mapy na liście przełącza na nią; ołówek zmienia nazwę, krzyżyk usuwa.</p>
+    <p>Wszystkie mapy zapisują się automatycznie w tej przeglądarce. To wygodne, ale nie jest kopią zapasową: wyczyszczenie danych przeglądarki je usunie, a w innej przeglądarce ich nie zobaczysz. Dlatego co jakiś czas użyj <b>Zapisz do pliku</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>). Plik .json wczytasz przez <b>Otwórz z pliku</b> (<kbd>Ctrl</kbd>+<kbd>O</kbd>) albo przeciągając go na okno – pojawi się jako nowa mapa na liście.</p>
+    <h3 id="changelog">Co nowego</h3>
+    <ul class="chlog" id="chlog"></ul>
+  </div>
+</div>
+
+<div id="linkbar" hidden>
+  <button data-act="linkLabel" title="Dodaj lub zmień opis strzałki (F2)">Opis</button>
+  <button data-act="linkDir" id="bLinkDir" title="Rodzaj grotów: w jedną stronę, w obie, bez grotów">→</button>
+  <button data-act="linkFlip" title="Odwróć kierunek">⇄ Odwróć</button>
+  <button data-act="linkDelete" title="Usuń strzałkę (Delete)">Usuń</button>
+</div>
+
+<div id="spotbar" hidden>
+  <svg viewBox="0 0 24 24" class="spi"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>
+  <span>Spotlight:</span><b id="spotName"></b>
+  <span class="sep"></span>
+  <button data-act="spotLinks" id="bSpotLinks" title="Pokaż też tematy połączone strzałkami z wyróżnioną gałęzią"></button>
+  <button data-act="spotSub" id="bSpotSub" title="Przy powiązanych tematach pokaż także ich podtematy"></button>
+  <span class="sep"></span>
+  <button data-act="spotFit" title="Przybliż do wyróżnionych tematów">Dopasuj</button>
+  <button data-act="spotEnd" title="Wyłącz spotlight (Esc)">Pokaż całość</button>
+</div>
+
+<div id="mapsDlg" hidden>
+  <div class="dlg">
+    <div class="dlg-head"><h2>Wszystkie mapy (<span id="mapsCount">0</span>)</h2><button data-act="mapsClose" title="Zamknij (Esc)">✕</button></div>
+    <div class="mtools">
+      <div class="fname"><input id="mapsSearch" type="text" placeholder="Szukaj po nazwie…" autocomplete="off" spellcheck="false"></div>
+      <select id="mapsSort" title="Sortowanie">
+        <option value="new">Ostatnio zmienione</option>
+        <option value="old">Najstarsze zmiany</option>
+        <option value="name">Nazwa A–Z</option>
+      </select>
+    </div>
+    <div id="mapsList"></div>
+    <div id="mapsPager"></div>
+  </div>
+</div>
+
+<div id="saveDlg" hidden>
+  <form class="dlg" id="saveForm" autocomplete="off">
+    <h2>Zapisz mapę do pliku</h2>
+    <label for="saveName">Nazwa pliku</label>
+    <div class="fname"><input id="saveName" type="text" spellcheck="false" maxlength="120"><span>.json</span></div>
+    <p class="note">Plik trafi do folderu pobranych. Jeśli jest tam już plik o tej nazwie, przeglądarka może dopisać numer, np. „(1)”.</p>
+    <div class="dlg-btns">
+      <button type="button" data-act="saveCancel">Anuluj</button>
+      <button type="submit" class="primary">Zapisz</button>
+    </div>
+  </form>
+</div>
+
+<div id="toast"></div>
+<input type="file" id="fileInput" accept=".json,application/json" hidden>
+
+<script>
+'use strict';
+
+/* ---------- stałe ---------- */
+const FONT = 'system-ui, -apple-system, Segoe UI, Roboto, Noto Sans, Ubuntu, Cantarell, sans-serif';
+const PALETTE = ['#e5534b','#f0883e','#c99a06','#2da44e','#1a9e8f','#2f81f7','#6e6cf0','#a35bd6','#d6489a','#7d8590'];
+const THEMES = {
+  light: { bg:'#f6f5f1', rootFill:'#2b2d42', rootText:'#ffffff', nodeFill:'#ffffff', text:'#1f2328', mix:'#ffffff', mixAmt:0.82, selection:'#2f6fde', toggleFill:'#ffffff', link:'#7b8190' },
+  dark:  { bg:'#17181b', rootFill:'#e8e8ea', rootText:'#17181b', nodeFill:'#222428', text:'#e8e8ea', mix:'#17181b', mixAmt:0.68, selection:'#6ea0ff', toggleFill:'#222428', link:'#9aa0a6' }
+};
+const APP_VERSION = '1.5';
+const CHANGELOG = [
+  { v: '1.5', d: '3.12.2026', items: ['Menu pokazuje 5 ostatnio zmienianych map.', 'Nowe okno „Wszystkie mapy”: wyszukiwanie po nazwie, sortowanie (ostatnio zmienione, najstarsze, nazwa A–Z) i podział na strony po 12 map.'] },
+  { v: '1.4', d: '3.12.2026', items: ['Zapis do pliku otwiera okno z nazwą pliku: podpowiada obecną nazwę, ale możesz wpisać własną. Wybrana nazwa jest zapamiętywana dla tej mapy.'] },
+  { v: '1.3.1', d: '3.12.2026', items: ['Zwijanie i rozwijanie gałęzi nie przesuwa już innych tematów – zwinięta gałąź zachowuje swoje miejsce na mapie.'] },
+  { v: '1.3', d: '3.12.2026', items: ['Ikony na tematach: priorytet 1–5, postęp (klik w ikonę zmienia stan), znaczniki.', 'Spotlight (Ctrl+.) – wyróżnia gałąź, ścieżkę do tematu głównego i tematy połączone strzałkami.', 'Menu „Styl”: kolor oraz grubość linii gałęzi, strzałek i całej mapy.'] },
+  { v: '1.2', d: '3.12.2026', items: ['Strzałki między dowolnymi tematami (Ctrl+K lub kropka ↗): opis, kierunek, wygięcie, kolor.'] },
+  { v: '1.1', d: '2.12.2026', items: ['Menu z listą map zapisanych w przeglądarce; „Nowa mapa” tworzy osobną mapę.', 'Wiele tematów głównych na jednej mapie (dwuklik na tle, Ctrl+Enter); Shift + upuszczenie odłącza temat.'] },
+  { v: '1.0', d: '2.12.2026', items: ['Pierwsza wersja: tworzenie i edycja mapy, skróty klawiszowe, autozapis, zapis i odczyt pliku .json, eksport PNG, SVG i Markdown, tryb ciemny.'] }
+];
+const K_VERSION = 'mapa-mysli:version';
+const K_INDEX = 'mapa-mysli:index', K_CUR = 'mapa-mysli:current', K_OLD = 'mapa-mysli:autosave', K_THEME = 'mapa-mysli:theme';
+const K_MAP = id => 'mapa-mysli:map:' + id;
+
+const svg = document.getElementById('canvas'), vp = document.getElementById('vp');
+const editor = document.getElementById('editor'), fileInput = document.getElementById('fileInput');
+const helpEl = document.getElementById('help'), zoomLabel = document.getElementById('zoomLabel');
+const mainMenu = document.getElementById('mainMenu'), linkbar = document.getElementById('linkbar');
+const iconMenu = document.getElementById('iconMenu'), spotbar = document.getElementById('spotbar');
+
+/* ---------- stan ---------- */
+let doc, sel, visible = [];
+let view = { x: 0, y: 0, s: 1 };
+let undoStack = [], redoStack = [];
+let selLink = null, linking = null, bendDrag = null, spot = null;
+let editing = null, drag = null, pan = null, clip = null, pendingPaste = false;
+let lastClick = { id: null, t: 0, x: 0, y: 0 };
+let currentFileName = null;
+let mapId = null, mapIndex = [];
+const histories = {};
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+const theme = () => document.body.classList.contains('dark') ? THEMES.dark : THEMES.light;
+const f = v => Math.round(v * 10) / 10;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const oneLine = s => String(s || '').replace(/\s+/g, ' ').trim();
+
+/* ---------- model ---------- */
+function mk(id, parent, text) {
+  return { id, parent, text, children: [], side: 1, color: null, collapsed: false, dx: 0, dy: 0, icons: [], lw: null };
+}
+const isRoot = id => !doc.nodes[id].parent;
+function rootOf(id) { let m = doc.nodes[id]; while (m.parent) m = doc.nodes[m.parent]; return m; }
+function depthOf(id) { let d = 0, m = doc.nodes[id]; while (m.parent) { d++; m = doc.nodes[m.parent]; } return d; }
+function countSub(id) { const n = doc.nodes[id]; return 1 + n.children.reduce((s, c) => s + countSub(c), 0); }
+function isDesc(id, ancestor) {
+  let m = doc.nodes[id];
+  while (m) { if (m.id === ancestor) return true; m = m.parent ? doc.nodes[m.parent] : null; }
+  return false;
+}
+function pickSide(rid) {
+  let r = 0, l = 0;
+  for (const c of doc.nodes[rid].children) { if (doc.nodes[c].side === -1) l += countSub(c); else r += countSub(c); }
+  return r <= l ? 1 : -1;
+}
+function pickColor(rid) {
+  const kids = doc.nodes[rid].children;
+  const used = new Set(kids.map(c => doc.nodes[c].color));
+  return PALETTE.find(c => !used.has(c)) || PALETTE[kids.length % PALETTE.length];
+}
+function createNode(pid, text, index) {
+  const p = doc.nodes[pid];
+  const id = 'n' + (doc.nextId++);
+  const n = mk(id, pid, text);
+  if (!p.parent) { n.side = pickSide(pid); n.color = pickColor(pid); }
+  doc.nodes[id] = n;
+  if (index == null) p.children.push(id); else p.children.splice(index, 0, id);
+  return n;
+}
+function createRoot(x, y, text) {
+  const id = 'n' + (doc.nextId++);
+  const n = mk(id, null, text);
+  n.dx = x; n.dy = y;
+  doc.nodes[id] = n;
+  doc.roots.push(id);
+  return n;
+}
+function colorOf(n) {
+  let m = n;
+  while (m && m.parent) { if (m.color) return m.color; m = doc.nodes[m.parent]; }
+  return '#7d8590';
+}
+function blankDoc(text) {
+  return { name: null, roots: ['n1'], nextId: 2, nodes: { n1: mk('n1', null, text) }, links: [], lineScale: 1 };
+}
+function demoDoc() {
+  doc = blankDoc('Główny temat');
+  createNode('n1', 'Kliknij dwukrotnie, aby edytować');
+  const b = createNode('n1', 'Tab dodaje podtemat');
+  createNode('n1', 'Enter dodaje temat obok');
+  createNode('n1', 'Przeciągnij temat na inny, aby go przenieść');
+  createNode(b.id, 'O, taki');
+  createNode(b.id, 'albo taki');
+  const r2 = createRoot(0, 260, 'Drugi temat główny');
+  createNode(r2.id, 'Dwuklik na pustym tle tworzy kolejny');
+  const e = Object.values(doc.nodes).find(n => n.text === 'Enter dodaje temat obok');
+  doc.links.push({ id: 'l' + (doc.nextId++), from: e.id, to: r2.id, label: 'strzałka – kliknij ją', color: null, dir: 'one', bend: -0.25 });
+  return doc;
+}
+/* ---------- ikony ---------- */
+const ICONS = {
+  p1: 'Priorytet 1', p2: 'Priorytet 2', p3: 'Priorytet 3', p4: 'Priorytet 4', p5: 'Priorytet 5',
+  g0: 'Nierozpoczęte', g25: 'Postęp 25%', g50: 'Postęp 50%', g75: 'Postęp 75%', g100: 'Zrobione',
+  check: 'Tak / OK', cross: 'Nie / odrzucone', question: 'Pytanie', excl: 'Ważne', star: 'Gwiazdka',
+  heart: 'Ulubione', idea: 'Pomysł', flag: 'Flaga', warn: 'Ryzyko / uwaga', clock: 'Termin'
+};
+const ICON_GROUPS = [
+  { name: 'Priorytet', excl: true, keys: ['p1', 'p2', 'p3', 'p4', 'p5'] },
+  { name: 'Postęp', excl: true, keys: ['g0', 'g25', 'g50', 'g75', 'g100'] },
+  { name: 'Znaczniki', excl: false, keys: ['check', 'cross', 'question', 'excl', 'star', 'heart', 'idea', 'flag', 'warn', 'clock'] }
+];
+const ICON_MD = { p1: '[P1]', p2: '[P2]', p3: '[P3]', p4: '[P4]', p5: '[P5]', g0: '[0%]', g25: '[25%]', g50: '[50%]', g75: '[75%]', g100: '[zrobione]',
+  check: '✓', cross: '✗', question: '?', excl: '!', star: '★', heart: '♥', idea: '💡', flag: '⚑', warn: '⚠', clock: '⏰' };
+const iconGroup = k => ICON_GROUPS.findIndex(g => g.keys.includes(k));
+function fixIcons(arr) {
+  const out = [];
+  for (const k of (Array.isArray(arr) ? arr : [])) {
+    if (!ICONS[k] || out.includes(k)) continue;
+    const g = ICON_GROUPS[iconGroup(k)];
+    if (g.excl && out.some(x => g.keys.includes(x))) continue;
+    out.push(k);
+  }
+  return out.sort((a, b) => iconGroup(a) - iconGroup(b)).slice(0, 12);
+}
+const validLw = v => (+v >= 0.5 && +v <= 12) ? +v : null;
+function iconSVG(k, cx, cy, sz) {
+  const r = sz / 2;
+  const C = fill => `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}" fill="${fill}" stroke="none"/>`;
+  const T = (t, col, fs, dy) => `<text x="${f(cx)}" y="${f(cy + (dy || 0.5))}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-size="${f(fs || sz * 0.64)}" font-weight="800" fill="${col || '#ffffff'}" stroke="none">${t}</text>`;
+  const W = sz * 0.13;
+  const check = `<path d="M${f(cx - r * 0.45)} ${f(cy + r * 0.02)}L${f(cx - r * 0.1)} ${f(cy + r * 0.38)}L${f(cx + r * 0.48)} ${f(cy - r * 0.35)}" fill="none" stroke="#ffffff" stroke-width="${f(W)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const PR = { p1: '#e5534b', p2: '#f0883e', p3: '#c99a06', p4: '#2da44e', p5: '#2f81f7' };
+  if (PR[k]) return C(PR[k]) + T(k[1]);
+  const GP = { g0: 0, g25: 0.25, g50: 0.5, g75: 0.75 };
+  if (k in GP) {
+    const fr = GP[k], rp = r - 3.4;
+    let s = `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r - 1)}" fill="#ffffff" stroke="#2da44e" stroke-width="1.8"/>`;
+    if (fr > 0) {
+      const a = -Math.PI / 2 + 2 * Math.PI * fr;
+      s += `<path d="M${f(cx)} ${f(cy)}L${f(cx)} ${f(cy - rp)}A${f(rp)} ${f(rp)} 0 ${fr > 0.5 ? 1 : 0} 1 ${f(cx + rp * Math.cos(a))} ${f(cy + rp * Math.sin(a))}Z" fill="#2da44e" stroke="none"/>`;
+    }
+    return s;
+  }
+  switch (k) {
+    case 'g100': case 'check': return C('#2da44e') + check;
+    case 'cross': return C('#e5534b') + `<path d="M${f(cx - r * 0.35)} ${f(cy - r * 0.35)}L${f(cx + r * 0.35)} ${f(cy + r * 0.35)}M${f(cx + r * 0.35)} ${f(cy - r * 0.35)}L${f(cx - r * 0.35)} ${f(cy + r * 0.35)}" stroke="#ffffff" stroke-width="${f(W)}" stroke-linecap="round" fill="none"/>`;
+    case 'question': return C('#2f81f7') + T('?');
+    case 'excl': return C('#f0883e') + T('!');
+    case 'star': {
+      const pts = [];
+      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; pts.push(f(cx + rr * Math.cos(a)) + ',' + f(cy + rr * Math.sin(a) + r * 0.06)); }
+      return `<polygon points="${pts.join(' ')}" fill="#f5b301" stroke="#c98a00" stroke-width="${f(sz * 0.05)}" stroke-linejoin="round"/>`;
+    }
+    case 'heart': return `<path d="M${f(cx)} ${f(cy + r * 0.8)}C${f(cx - r * 1.35)} ${f(cy - r * 0.05)} ${f(cx - r * 0.6)} ${f(cy - r * 1.05)} ${f(cx)} ${f(cy - r * 0.38)}C${f(cx + r * 0.6)} ${f(cy - r * 1.05)} ${f(cx + r * 1.35)} ${f(cy - r * 0.05)} ${f(cx)} ${f(cy + r * 0.8)}Z" fill="#e5534b" stroke="none"/>`;
+    case 'idea': return `<circle cx="${f(cx)}" cy="${f(cy - r * 0.2)}" r="${f(r * 0.66)}" fill="#f5c518" stroke="#c99a06" stroke-width="${f(sz * 0.05)}"/><rect x="${f(cx - r * 0.3)}" y="${f(cy + r * 0.42)}" width="${f(r * 0.6)}" height="${f(r * 0.5)}" rx="${f(r * 0.12)}" fill="#7d8590" stroke="none"/>`;
+    case 'flag': return `<path d="M${f(cx - r * 0.55)} ${f(cy - r * 0.9)}V${f(cy + r * 0.92)}" stroke="#57606a" stroke-width="${f(sz * 0.11)}" stroke-linecap="round" fill="none"/><path d="M${f(cx - r * 0.5)} ${f(cy - r * 0.85)}L${f(cx + r * 0.8)} ${f(cy - r * 0.45)}L${f(cx - r * 0.5)} ${f(cy - r * 0.02)}Z" fill="#e5534b" stroke="none"/>`;
+    case 'warn': return `<path d="M${f(cx)} ${f(cy - r * 0.88)}L${f(cx + r * 0.95)} ${f(cy + r * 0.78)}L${f(cx - r * 0.95)} ${f(cy + r * 0.78)}Z" fill="#f0b400" stroke="#f0b400" stroke-width="${f(sz * 0.12)}" stroke-linejoin="round"/>` + T('!', '#1f2328', sz * 0.56, r * 0.2);
+    case 'clock': return C('#6e6cf0') + `<path d="M${f(cx)} ${f(cy - r * 0.55)}V${f(cy)}H${f(cx + r * 0.42)}" stroke="#ffffff" stroke-width="${f(W)}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
+  }
+  return '';
+}
+
+function normalize(o) {
+  if (!o || typeof o !== 'object' || !o.nodes) throw new Error('Nieprawidłowy plik');
+  let roots = Array.isArray(o.roots) ? o.roots : (o.rootId ? [o.rootId] : []);
+  roots = roots.filter(r => o.nodes[r]);
+  if (!roots.length) throw new Error('Nieprawidłowy plik');
+  const out = { name: (typeof o.name === 'string' && o.name.trim()) ? o.name.trim().slice(0, 80) : null, roots: [], nextId: 1, nodes: {}, links: [] };
+  const seen = new Set(), idMap = {};
+  function walk(oldId, parentNew, depth) {
+    if (seen.has(oldId) || depth > 400 || !o.nodes[oldId]) return null;
+    seen.add(oldId);
+    const s = o.nodes[oldId];
+    const id = 'n' + (out.nextId++);
+    idMap[oldId] = id;
+    const n = mk(id, parentNew, String(s.text == null ? '' : s.text));
+    n.side = s.side === -1 ? -1 : 1;
+    n.color = (typeof s.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(s.color)) ? s.color : null;
+    n.collapsed = !!s.collapsed;
+    n.dx = +s.dx || 0; n.dy = +s.dy || 0;
+    n.icons = fixIcons(s.icons);
+    n.lw = validLw(s.lw);
+    out.nodes[id] = n;
+    for (const c of (Array.isArray(s.children) ? s.children : [])) { const cid = walk(c, id, depth + 1); if (cid) n.children.push(cid); }
+    return id;
+  }
+  for (const r of roots) { const id = walk(r, null, 0); if (id) out.roots.push(id); }
+  const pairs = new Set();
+  for (const l of (Array.isArray(o.links) ? o.links : [])) {
+    if (!l) continue;
+    const from = idMap[l.from], to = idMap[l.to];
+    if (!from || !to || from === to || pairs.has(from + '>' + to)) continue;
+    pairs.add(from + '>' + to);
+    out.links.push({
+      id: 'l' + (out.nextId++), from, to,
+      label: String(l.label || '').slice(0, 200),
+      color: (typeof l.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(l.color)) ? l.color : null,
+      dir: ['one', 'both', 'none'].includes(l.dir) ? l.dir : 'one',
+      bend: isFinite(+l.bend) ? Math.max(-2, Math.min(2, +l.bend)) : 0.15,
+      width: validLw(l.width)
+    });
+  }
+  out.lineScale = (+o.lineScale >= 0.3 && +o.lineScale <= 3) ? +o.lineScale : 1;
+  return out;
+}
+const replacer = (k, v) => (k && k[0] === '_') ? undefined : v;
+function docObj(d) {
+  return { format: 'mapa-mysli', version: 3, appVersion: APP_VERSION, name: d.name, roots: d.roots, nextId: d.nextId, nodes: d.nodes, links: d.links || [], lineScale: d.lineScale || 1 };
+}
+function serialize(pretty) { return JSON.stringify(docObj(doc), replacer, pretty ? 2 : 0); }
+function displayName(d) {
+  d = d || doc;
+  return d.name || oneLine(d.nodes[d.roots[0]] && d.nodes[d.roots[0]].text).slice(0, 80) || 'Bez tytułu';
+}
+
+/* ---------- historia ---------- */
+function snapshot() { return JSON.stringify({ doc, sel }, replacer); }
+function restore(str) { const o = JSON.parse(str); doc = o.doc; sel = doc.nodes[o.sel] ? o.sel : doc.roots[0]; }
+function pushHistory() { undoStack.push(snapshot()); if (undoStack.length > 200) undoStack.shift(); redoStack.length = 0; }
+function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()); changed(); }
+function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); changed(); }
+
+/* ---------- mapy w przeglądarce ---------- */
+let saveTimer = null, viewTimer = null;
+function changed() {
+  render();
+  document.title = displayName() + ' – Mapa myśli';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => saveCurrent(true), 250);
+}
+function viewChanged() {
+  clearTimeout(viewTimer);
+  viewTimer = setTimeout(() => saveCurrent(false), 600);
+}
+function saveIndex() { store.set(K_INDEX, JSON.stringify(mapIndex)); }
+function saveCurrent(touch) {
+  if (!mapId || !doc) return;
+  clearTimeout(saveTimer);
+  const ok = store.set(K_MAP(mapId), JSON.stringify({ map: JSON.parse(serialize(false)), view, file: currentFileName }));
+  if (!ok && touch) toast('Nie udało się zapisać w przeglądarce – zapisz mapę do pliku');
+  let e = mapIndex.find(m => m.id === mapId);
+  if (!e) { e = { id: mapId, name: '', updated: Date.now() }; mapIndex.unshift(e); }
+  e.name = displayName();
+  if (touch) e.updated = Date.now();
+  saveIndex();
+  if (mainMenu.classList.contains('open')) renderMenu();
+}
+function newMapId() { return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function readMap(id) {
+  const s = store.get(K_MAP(id));
+  if (!s) return null;
+  try { const o = JSON.parse(s); return { doc: normalize(o.map), view: o.view, file: o.file || null }; } catch (e) { return null; }
+}
+function stashHistory() { if (mapId) histories[mapId] = { u: undoStack, r: redoStack }; }
+function activate(id, d, v, file) {
+  mapId = id; doc = d; sel = doc.roots[0]; currentFileName = file || null;
+  selLink = null; linking = null; spot = null;
+  const h = histories[id]; undoStack = h ? h.u : []; redoStack = h ? h.r : [];
+  store.set(K_CUR, id);
+  if (v && isFinite(v.x) && isFinite(v.y) && v.s > 0) { view = { x: +v.x, y: +v.y, s: +v.s }; changed(); }
+  else { changed(); fitView(); }
+}
+function switchMap(id) {
+  if (id === mapId) return;
+  if (editing) commitEdit();
+  const m = readMap(id);
+  if (!m) { toast('Nie udało się wczytać tej mapy'); return; }
+  saveCurrent(false);
+  stashHistory();
+  activate(id, m.doc, m.view, m.file);
+}
+function addMapToIndex(id, d) {
+  mapIndex.unshift({ id, name: displayName(d), updated: Date.now() });
+  saveIndex();
+}
+function newMap() {
+  if (editing) commitEdit();
+  saveCurrent(false);
+  stashHistory();
+  const id = newMapId(), d = blankDoc('Główny temat');
+  addMapToIndex(id, d);
+  activate(id, d, null, null);
+  startEdit(d.roots[0]);
+  toast('Utworzono nową mapę – poprzednia jest w Menu');
+}
+function duplicateMap() {
+  if (editing) commitEdit();
+  saveCurrent(false);
+  stashHistory();
+  const d = JSON.parse(serialize(false));
+  d.name = displayName() + ' (kopia)';
+  const id = newMapId(), nd = normalize(d);
+  addMapToIndex(id, nd);
+  activate(id, nd, view, null);
+  toast('Utworzono kopię mapy');
+}
+function renameMap(id) {
+  const isCur = id === mapId;
+  const m = isCur ? null : readMap(id);
+  if (!isCur && !m) return;
+  const d = isCur ? doc : m.doc;
+  const name = prompt('Nazwa mapy (zostaw puste, aby nazwa brała się z pierwszego tematu głównego):', d.name || displayName(d));
+  if (name === null) return;
+  d.name = name.trim() ? name.trim().slice(0, 80) : null;
+  if (isCur) changed();
+  else {
+    store.set(K_MAP(id), JSON.stringify({ map: docObj(d), view: m.view, file: m.file }, replacer));
+    const e = mapIndex.find(x => x.id === id); if (e) e.name = displayName(d);
+    saveIndex();
+  }
+  renderMenu();
+}
+function deleteMap(id) {
+  const e = mapIndex.find(x => x.id === id); if (!e) return;
+  if (!confirm(`Usunąć mapę „${e.name}” z przeglądarki?\n\nTej operacji nie można cofnąć. Jeśli chcesz ją zachować, najpierw zapisz ją do pliku.`)) return;
+  if (editing) commitEdit();
+  store.del(K_MAP(id));
+  delete histories[id];
+  mapIndex = mapIndex.filter(x => x.id !== id);
+  saveIndex();
+  if (id === mapId) {
+    mapId = null;
+    const next = mapIndex.slice().sort((a, b) => b.updated - a.updated).find(x => readMap(x.id));
+    if (next) { const m = readMap(next.id); activate(next.id, m.doc, m.view, m.file); }
+    else { const nid = newMapId(), d = blankDoc('Główny temat'); addMapToIndex(nid, d); activate(nid, d, null, null); }
+  }
+  renderMenu();
+  toast('Usunięto mapę');
+}
+function fmtDate(t) {
+  try { return new Date(t).toLocaleString('pl-PL', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  catch (e) { return ''; }
+}
+const ICON_EDIT = '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>';
+const ICON_DEL = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+const RECENT = 5, PAGE = 12;
+function mapItemHTML(m) {
+  return `<div class="mapitem${m.id === mapId ? ' cur' : ''}" data-map="${esc(m.id)}">
+        <div class="mi"><div class="mn">${esc(m.name || 'Bez tytułu')}</div><div class="md">${esc(fmtDate(m.updated))}${m.id === mapId ? ' · otwarta' : ''}</div></div>
+        <button data-maprename="${esc(m.id)}" title="Zmień nazwę">${ICON_EDIT}</button>
+        <button data-mapdel="${esc(m.id)}" title="Usuń mapę">${ICON_DEL}</button>
+      </div>`;
+}
+/* ---------- okno „Wszystkie mapy” ---------- */
+const mapsDlg = document.getElementById('mapsDlg'), mapsSearch = document.getElementById('mapsSearch');
+const mapsSort = document.getElementById('mapsSort'), mapsList = document.getElementById('mapsList'), mapsPager = document.getElementById('mapsPager');
+let mapsPage = 1, mapsShown = [];
+const fold = s => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '');
+function openMapsDlg() {
+  if (editing) commitEdit();
+  closeMenus();
+  saveCurrent(false);
+  mapsSearch.value = '';
+  mapsPage = 1;
+  mapsDlg.hidden = false;
+  renderMapsDlg();
+  mapsSearch.focus();
+}
+function closeMapsDlg() { mapsDlg.hidden = true; mapsSearch.blur(); }
+function renderMapsDlg() {
+  if (mapsDlg.hidden) return;
+  const raw = mapsSearch.value.trim(), q = fold(raw), mode = mapsSort.value;
+  const list = mapIndex.filter(m => !q || fold(m.name).includes(q));
+  if (mode === 'old') list.sort((a, b) => a.updated - b.updated);
+  else if (mode === 'name') list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pl', { sensitivity: 'base' }));
+  else list.sort((a, b) => b.updated - a.updated);
+  const pages = Math.max(1, Math.ceil(list.length / PAGE));
+  mapsPage = Math.min(Math.max(1, mapsPage), pages);
+  mapsShown = list.slice((mapsPage - 1) * PAGE, mapsPage * PAGE);
+  document.getElementById('mapsCount').textContent = mapIndex.length;
+  mapsList.innerHTML = mapsShown.length ? mapsShown.map(mapItemHTML).join('')
+    : `<div class="empty">${q ? `Brak map pasujących do „${esc(raw)}”` : 'Nie masz jeszcze zapisanych map'}</div>`;
+  mapsPager.innerHTML = list.length > PAGE
+    ? `<button data-act="mapsPrev"${mapsPage <= 1 ? ' disabled' : ''}>‹ Poprzednia</button><span>${(mapsPage - 1) * PAGE + 1}–${Math.min(mapsPage * PAGE, list.length)} z ${list.length} · strona ${mapsPage} z ${pages}</span><button data-act="mapsNext"${mapsPage >= pages ? ' disabled' : ''}>Następna ›</button>`
+    : `<span>${list.length} ${plural(list.length, 'mapa', 'mapy', 'map')}${q ? ' pasujących' : ''}</span>`;
+  mapsList.scrollTop = 0;
+}
+mapsSearch.addEventListener('input', () => { mapsPage = 1; renderMapsDlg(); });
+mapsSort.addEventListener('change', () => { mapsPage = 1; renderMapsDlg(); });
+mapsDlg.addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Escape') { e.preventDefault(); closeMapsDlg(); }
+  else if (e.key === 'Enter' && e.target === mapsSearch && mapsShown.length) { e.preventDefault(); const id = mapsShown[0].id; closeMapsDlg(); switchMap(id); }
+  else if (e.key === 'PageDown' || (e.key === 'ArrowRight' && e.target !== mapsSearch)) { e.preventDefault(); mapsPage++; renderMapsDlg(); }
+  else if (e.key === 'PageUp' || (e.key === 'ArrowLeft' && e.target !== mapsSearch)) { e.preventDefault(); mapsPage--; renderMapsDlg(); }
+});
+
+function renderMenu() {
+  const list = mapIndex.slice().sort((a, b) => b.updated - a.updated);
+  mainMenu.innerHTML = `
+    <button data-act="newMap"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nowa mapa</button>
+    <button data-act="duplicate"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>Duplikuj tę mapę</button>
+    <div class="mline"></div>
+    <button data-act="open"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Otwórz z pliku…<span class="kb">Ctrl+O</span></button>
+    <button data-act="save"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Zapisz do pliku…<span class="kb">Ctrl+S</span></button>
+    <div class="mh">Eksport</div>
+    <button data-act="png"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/></svg>Obraz PNG</button>
+    <button data-act="svg"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 16 9 5 9-5"/></svg>Grafika SVG</button>
+    <button data-act="md"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Konspekt (Markdown)</button>
+    <div class="mh">Ostatnie mapy</div>
+    ${list.slice(0, RECENT).map(mapItemHTML).join('')}
+    <button data-act="allMaps" class="allmaps"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Pokaż wszystkie mapy (${list.length})…</button>
+    <div class="mver"><span>Mapa myśli · wersja ${APP_VERSION}</span><button data-act="changelog">Co nowego</button></div>`;
+}
+
+/* ---------- pomiar tekstu i układ ---------- */
+const mctx = document.createElement('canvas').getContext('2d');
+function textW(s, st) { mctx.font = `${st.weight} ${st.size}px ${FONT}`; return mctx.measureText(s).width; }
+function styleFor(depth) {
+  if (depth === 0) return { size: 20, weight: 700, padX: 22, padY: 13, lh: 26, rx: 14, maxW: 340 };
+  if (depth === 1) return { size: 16, weight: 600, padX: 16, padY: 9,  lh: 21, rx: 10, maxW: 280 };
+  return               { size: 14, weight: 400, padX: 12, padY: 6,  lh: 19, rx: 8,  maxW: 250 };
+}
+function wrapText(text, st, extra) {
+  const maxW = st.maxW - st.padX * 2 - (extra || 0), out = [];
+  for (const para of String(text || '').split('\n')) {
+    let line = '';
+    for (const w of para.split(' ')) {
+      const t = line ? line + ' ' + w : w;
+      if (line && textW(t, st) > maxW) { out.push(line); line = w; } else line = t;
+    }
+    out.push(line);
+  }
+  return out;
+}
+const gapY = depth => depth === 0 ? 26 : 10;
+const gapX = depth => depth === 0 ? 72 : 46;
+
+function measure(n, depth, hidden) {
+  n._depth = depth;
+  const st = n._st = styleFor(depth);
+  const ic = n.icons || [];
+  n._isz = depth === 0 ? 20 : depth === 1 ? 17 : 15;
+  n._iconW = ic.length ? ic.length * (n._isz + 3) + 3 : 0;
+  n._lines = wrapText(n.text, st, n._iconW);
+  let mw = 0;
+  for (const l of n._lines) mw = Math.max(mw, textW(l, st));
+  n._tw = Math.ceil(mw);
+  n._w = Math.max(depth === 0 ? 90 : 40, n._tw + st.padX * 2 + n._iconW);
+  n._h = n._lines.length * st.lh + st.padY * 2;
+  n._tx0 = depth === 0 ? Math.max(st.padX, (n._w - n._iconW - n._tw) / 2) : st.padX;
+  n._ta = n._tx0 + n._iconW;
+  n._taw = n._w - n._ta - n._tx0;
+  // Zwinięta gałąź nadal zajmuje swoje miejsce w układzie – tylko jej tematy nie są rysowane.
+  // Dzięki temu zwijanie i rozwijanie nie przesuwa innych tematów na mapie.
+  if (!hidden) visible.push(n);
+  const kids = n.children, kidsHidden = hidden || (depth > 0 && n.collapsed);
+  let tot = 0;
+  for (const c of kids) { const cn = doc.nodes[c]; measure(cn, depth + 1, kidsHidden); tot += cn._sh; }
+  if (kids.length) tot += gapY(depth) * (kids.length - 1);
+  n._sh = Math.max(n._h, tot);
+}
+function placeGroup(ids, p, dir) {
+  if (!ids.length) return;
+  const gy = gapY(p._depth), gx = gapX(p._depth);
+  const total = ids.reduce((s, id) => s + doc.nodes[id]._sh, 0) + gy * (ids.length - 1);
+  let y = p._y - total / 2;
+  for (const id of ids) {
+    const c = doc.nodes[id];
+    c._dir = dir;
+    c._x = p._x + dir * (p._w / 2 + gx + c._w / 2) + (c.dx || 0);
+    c._y = y + c._sh / 2 + (c.dy || 0);
+    if (c.children.length) placeGroup(c.children, c, dir);
+    y += c._sh + gy;
+  }
+}
+function layout() {
+  visible = [];
+  for (const rid of doc.roots) {
+    const r = doc.nodes[rid];
+    measure(r, 0);
+    r._x = r.dx || 0; r._y = r.dy || 0; r._dir = 0;
+    placeGroup(r.children.filter(id => doc.nodes[id].side !== -1), r, 1);
+    placeGroup(r.children.filter(id => doc.nodes[id].side === -1), r, -1);
+  }
+}
+
+/* ---------- rysowanie ---------- */
+function hexToRgb(h) {
+  h = h.replace('#', '');
+  if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  const n = parseInt(h.slice(0, 6), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function tint(col, mix, amt) {
+  const a = hexToRgb(col), b = hexToRgb(mix);
+  return 'rgb(' + a.map((v, i) => Math.round(v * (1 - amt) + b[i] * amt)).join(',') + ')';
+}
+const LABEL_ST = { size: 12, weight: 500 };
+function clipToNode(n, qx, qy) {
+  const dx = qx - n._x, dy = qy - n._y;
+  if (!dx && !dy) return { x: n._x, y: n._y };
+  const s = Math.min(dx ? (n._w / 2 + 5) / Math.abs(dx) : Infinity, dy ? (n._h / 2 + 5) / Math.abs(dy) : Infinity);
+  return s >= 1 ? { x: qx, y: qy } : { x: n._x + dx * s, y: n._y + dy * s };
+}
+function visibleAncestor(id, vis) {
+  let m = doc.nodes[id];
+  while (m && !vis.has(m.id)) m = m.parent ? doc.nodes[m.parent] : null;
+  return m;
+}
+function linkGeom(l, vis) {
+  const a = visibleAncestor(l.from, vis), b = visibleAncestor(l.to, vis);
+  if (!a || !b || a === b) return null;
+  const mx = (a._x + b._x) / 2, my = (a._y + b._y) / 2;
+  const dx = b._x - a._x, dy = b._y - a._y, len = Math.hypot(dx, dy) || 1;
+  const px = -dy / len, py = dx / len;
+  const cx = mx + px * l.bend * len, cy = my + py * l.bend * len;
+  const S = clipToNode(a, cx, cy), E = clipToNode(b, cx, cy);
+  const M = { x: 0.25 * S.x + 0.5 * cx + 0.25 * E.x, y: 0.25 * S.y + 0.5 * cy + 0.25 * E.y };
+  return { S, E, cx, cy, M, mx, my, px, py, len, hidden: a.id !== l.from || b.id !== l.to };
+}
+function arrowHead(tip, fromX, fromY, color, w) {
+  w = w || 2;
+  let dx = tip.x - fromX, dy = tip.y - fromY;
+  const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+  const len = 7 + w * 2, hw = 3.5 + w;
+  const bx = tip.x - dx * len, by = tip.y - dy * len;
+  return `<path d="M${f(tip.x)} ${f(tip.y)}L${f(bx - dy * hw)} ${f(by + dx * hw)}L${f(bx + dy * hw)} ${f(by - dx * hw)}Z" fill="${color}"/>`;
+}
+function lwOf(n) {
+  let m = n;
+  while (m) { if (m.lw) return m.lw; m = m.parent ? doc.nodes[m.parent] : null; }
+  return null;
+}
+/* ---------- spotlight ---------- */
+function spotLevels() {
+  if (!spot || !doc.nodes[spot.id]) return null;
+  const lv = {}, S = new Set();
+  (function rec(id) { S.add(id); lv[id] = 1; doc.nodes[id].children.forEach(rec); })(spot.id);
+  const addPath = id => {
+    let m = doc.nodes[id].parent ? doc.nodes[doc.nodes[id].parent] : null;
+    while (m) { if (!lv[m.id]) lv[m.id] = 0.5; m = m.parent ? doc.nodes[m.parent] : null; }
+  };
+  addPath(spot.id);
+  if (spot.links) {
+    for (const l of doc.links) {
+      const a = S.has(l.from), b = S.has(l.to);
+      if (a === b) continue;
+      const other = a ? l.to : l.from;
+      if (spot.sub) (function rec(id) { lv[id] = 1; doc.nodes[id].children.forEach(rec); })(other);
+      else lv[other] = 1;
+      addPath(other);
+    }
+  }
+  return { lv, S };
+}
+function buildScene(live) {
+  const T = theme();
+  const dropId = !live ? null : (drag && drag.moved) ? drag.target : linking ? linking.target : null;
+  let E = '', N = '', L = '', LB = '';
+  const vis = new Set(visible.map(n => n.id));
+  const SP = spotLevels(), DIM = 0.12, LS = doc.lineScale || 1;
+  const lvl = id => !SP ? 1 : (SP.lv[id] || DIM);
+  for (const l of (doc.links || [])) {
+    const g = l._g = linkGeom(l, vis);
+    if (!g) continue;
+    const col = l.color || T.link, isS = live && selLink === l.id;
+    const lw = (l.width || 2) * LS;
+    const lo = !SP ? 1 : ((SP.S.has(l.from) || SP.S.has(l.to)) && (spot.links || (SP.S.has(l.from) && SP.S.has(l.to)))) ? 1 : DIM;
+    const d = `M${f(g.S.x)} ${f(g.S.y)}Q${f(g.cx)} ${f(g.cy)} ${f(g.E.x)} ${f(g.E.y)}`;
+    let o = '';
+    if (isS) o += `<path d="${d}" fill="none" stroke="${T.selection}" stroke-width="${f(lw + 6)}" stroke-opacity="0.28" stroke-linecap="round"/>`;
+    o += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${f(lw)}" stroke-dasharray="${g.hidden ? `${f(lw)} ${f(lw * 2.5)}` : `${f(5 + lw * 1.5)} ${f(4 + lw * 1.2)}`}" stroke-linecap="round"/>`;
+    if (l.dir !== 'none') o += arrowHead(g.E, g.cx, g.cy, col, lw);
+    if (l.dir === 'both') o += arrowHead(g.S, g.cx, g.cy, col, lw);
+    if (live) o += `<path d="${d}" fill="none" stroke="transparent" stroke-width="${f(Math.max(14, lw + 8))}" data-link="${l.id}"/>`;
+    L += lo < 1 ? `<g opacity="${lo}">${o}</g>` : o;
+    let lb = '';
+    if (l.label) {
+      const tw = textW(l.label, LABEL_ST);
+      lb = `<g${live ? ` data-link="${l.id}"` : ''}><rect x="${f(g.M.x - tw / 2 - 8)}" y="${f(g.M.y - 10.5)}" width="${f(tw + 16)}" height="21" rx="10.5" fill="${T.bg}" stroke="${isS ? T.selection : col}" stroke-width="${isS ? 1.8 : 1}"/><text x="${f(g.M.x)}" y="${f(g.M.y)}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-size="12" font-weight="500" fill="${T.text}" xml:space="preserve">${esc(l.label)}</text></g>`;
+    } else if (isS) {
+      lb = `<circle cx="${f(g.M.x)}" cy="${f(g.M.y)}" r="5" fill="${T.selection}" data-link="${l.id}"/>`;
+    }
+    if (lb) LB += lo < 1 ? `<g opacity="${lo}">${lb}</g>` : lb;
+  }
+  if (live && linking && linking.px != null) {
+    const a = doc.nodes[linking.from], t = linking.target ? doc.nodes[linking.target] : null;
+    if (a && a._x != null) {
+      const tx = t ? t._x : linking.px, ty = t ? t._y : linking.py;
+      const S = clipToNode(a, tx, ty), Ep = t ? clipToNode(t, a._x, a._y) : { x: tx, y: ty };
+      L += `<path d="M${f(S.x)} ${f(S.y)}L${f(Ep.x)} ${f(Ep.y)}" stroke="${T.selection}" stroke-width="2" stroke-dasharray="7 5" fill="none"/>` + arrowHead(Ep, S.x, S.y, T.selection);
+    }
+  }
+  for (const n of visible) {
+    if (!n.parent) continue;
+    const p = doc.nodes[n.parent];
+    const d = n._x >= p._x ? 1 : -1;
+    const x1 = p._x + d * p._w / 2, y1 = p._y, x2 = n._x - d * n._w / 2, y2 = n._y, c = (x2 - x1) / 2;
+    const sw = (lwOf(n) || (n._depth === 1 ? 3 : n._depth === 2 ? 2 : 1.4)) * LS;
+    E += `<path d="M${f(x1)} ${f(y1)}C${f(x1 + c)} ${f(y1)} ${f(x2 - c)} ${f(y2)} ${f(x2)} ${f(y2)}" fill="none" stroke="${colorOf(n)}" stroke-width="${f(sw)}" stroke-linecap="round" opacity="${f(0.9 * Math.min(lvl(n.id), lvl(p.id)) * 100) / 100}"/>`;
+  }
+  for (const n of visible) {
+    const st = n._st, d = n._depth, col = colorOf(n), isSel = live && n.id === sel && !selLink;
+    let fill, stroke = null, sw = 0, tc;
+    if (d === 0) { fill = n.color || T.rootFill; tc = n.color ? '#ffffff' : T.rootText; }
+    else if (d === 1) { fill = tint(col, T.mix, T.mixAmt); stroke = col; sw = 2; tc = T.text; }
+    else { fill = T.nodeFill; stroke = col; sw = 1.3; tc = T.text; }
+    const x0 = n._x - n._w / 2, y0 = n._y - n._h / 2;
+    const no = lvl(n.id);
+    let g = `<g class="nw${isSel ? ' sel' : ''}"${no < 1 ? ` opacity="${no}"` : ''}><g data-id="${n.id}" transform="translate(${f(x0)} ${f(y0)})">`;
+    if (n.id === dropId) g += `<rect x="-7" y="-7" width="${n._w + 14}" height="${n._h + 14}" rx="${st.rx + 7}" fill="${T.selection}" fill-opacity="0.14" stroke="${T.selection}" stroke-width="2" stroke-dasharray="6 4"/>`;
+    if (isSel) g += `<rect x="-4" y="-4" width="${n._w + 8}" height="${n._h + 8}" rx="${st.rx + 4}" fill="none" stroke="${T.selection}" stroke-width="2.5"/>`;
+    g += `<rect width="${n._w}" height="${n._h}" rx="${st.rx}" fill="${fill}"${stroke ? ` stroke="${stroke}" stroke-width="${sw}"` : ''}/>`;
+    const hide = live && editing && editing.id === n.id;
+    (n.icons || []).forEach((k, i) => {
+      const ix = n._tx0 + i * (n._isz + 3) + n._isz / 2, iy = st.padY + st.lh / 2;
+      const ig = iconSVG(k, ix, iy, n._isz);
+      g += (live && k[0] === 'g') ? `<g data-prog="${n.id}"><title>Kliknij, aby zmienić postęp</title>${ig}</g>` : ig;
+    });
+    const tx = d === 0 ? n._ta + n._taw / 2 : n._ta, anchor = d === 0 ? 'middle' : 'start';
+    n._lines.forEach((l, i) => {
+      g += `<text x="${f(tx)}" y="${f(st.padY + i * st.lh + st.lh / 2)}" text-anchor="${anchor}" dominant-baseline="central" font-family="${FONT}" font-size="${st.size}" font-weight="${st.weight}" fill="${tc}" xml:space="preserve"${hide ? ' opacity="0"' : ''}>${esc(l)}</text>`;
+    });
+    g += '</g>';
+    if (d > 0 && n.children.length) {
+      if (n.collapsed) {
+        const cx = f(n._x + n._dir * (n._w / 2 + 12)), cy = f(n._y), cnt = countSub(n.id) - 1;
+        g += `<g data-toggle="${n.id}"><circle cx="${cx}" cy="${cy}" r="10" fill="${col}"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-family="${FONT}" font-size="10" font-weight="700" fill="#ffffff">${cnt > 99 ? '99+' : cnt}</text></g>`;
+      } else if (live) {
+        const cx = n._x + n._dir * (n._w / 2 + 6), cy = n._y;
+        g += `<g data-toggle="${n.id}" class="tg"><circle cx="${f(cx)}" cy="${f(cy)}" r="7" fill="${T.toggleFill}" stroke="${col}" stroke-width="1.5"/><path d="M${f(cx - 3.5)} ${f(cy)}H${f(cx + 3.5)}" stroke="${col}" stroke-width="1.6" stroke-linecap="round"/></g>`;
+      }
+    }
+    if (isSel && !editing && !linking && !(drag && drag.moved)) {
+      const hx = n._x + n._w / 2 + 3, hy = n._y - n._h / 2 - 3;
+      g += `<g data-linkhandle="${n.id}"><title>Przeciągnij na inny temat, aby połączyć strzałką</title><circle cx="${f(hx)}" cy="${f(hy)}" r="9" fill="${T.selection}"/><path d="M${f(hx - 3.5)} ${f(hy + 3.5)}L${f(hx + 3.5)} ${f(hy - 3.5)}M${f(hx - 1)} ${f(hy - 3.5)}H${f(hx + 3.5)}V${f(hy + 1)}" stroke="#ffffff" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+    }
+    N += g + '</g>';
+  }
+  return `<g>${E}</g><g>${L}</g><g>${N}</g><g>${LB}</g>`;
+}
+function render() {
+  if (!doc.nodes[sel]) sel = doc.roots[0];
+  if (selLink && !findLink(selLink)) selLink = null;
+  if (spot && !doc.nodes[spot.id]) spot = null;
+  layout();
+  vp.innerHTML = buildScene(true);
+  applyView();
+  updateUI();
+}
+function applyView() {
+  vp.setAttribute('transform', `translate(${f(view.x)} ${f(view.y)}) scale(${view.s})`);
+  zoomLabel.textContent = Math.round(view.s * 100) + '%';
+  positionEditor();
+  positionLinkbar();
+}
+function positionLinkbar() {
+  const l = selLink && findLink(selLink);
+  if (!l || !l._g || linking || editing || (bendDrag && bendDrag.moved)) { linkbar.hidden = true; return; }
+  linkbar.hidden = false;
+  const sx = view.x + l._g.M.x * view.s, sy = view.y + l._g.M.y * view.s;
+  linkbar.style.left = Math.max(150, Math.min(innerWidth - 150, sx)) + 'px';
+  linkbar.style.top = Math.max(115, sy - (l.label ? 8 : 2)) + 'px';
+  document.getElementById('bLinkDir').textContent = l.dir === 'both' ? '↔ W obie' : l.dir === 'none' ? '— Bez grotów' : '→ W jedną';
+}
+function updateUI() {
+  document.getElementById('bUndo').disabled = !undoStack.length;
+  document.getElementById('bRedo').disabled = !redoStack.length;
+  const n = doc.nodes[sel];
+  document.getElementById('bDelete').disabled = !n.parent && doc.roots.length === 1;
+  const sl = selLink && findLink(selLink);
+  document.getElementById('curColor').style.background = sl ? (sl.color || theme().link) : n.parent ? colorOf(n) : (n.color || theme().rootFill);
+  document.querySelector('#mapName span').textContent = displayName();
+  document.getElementById('bSpot').classList.toggle('active', !!spot);
+  if (spot) {
+    spotbar.hidden = false;
+    spotbar.style.top = (document.getElementById('toolbar').getBoundingClientRect().bottom + 8) + 'px';
+    document.getElementById('spotName').textContent = '„' + (oneLine(doc.nodes[spot.id].text) || '…') + '”';
+    document.getElementById('bSpotLinks').textContent = (spot.links ? '☑' : '☐') + ' Powiązane strzałkami';
+    const bs = document.getElementById('bSpotSub');
+    bs.textContent = (spot.sub ? '☑' : '☐') + ' Z ich gałęziami';
+    bs.disabled = !spot.links;
+  } else spotbar.hidden = true;
+}
+
+/* ---------- widok ---------- */
+function toWorld(cx, cy) { return { x: (cx - view.x) / view.s, y: (cy - view.y) / view.s }; }
+function zoomAt(factor, cx, cy) {
+  const ns = Math.min(3, Math.max(0.15, view.s * factor));
+  view.x = cx - (cx - view.x) * (ns / view.s);
+  view.y = cy - (cy - view.y) * (ns / view.s);
+  view.s = ns;
+  applyView();
+  viewChanged();
+}
+function bounds(pad, list) {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const n of (list || visible)) {
+    const ext = (n.collapsed && n.children.length) ? 24 : 0;
+    a = Math.min(a, n._x - n._w / 2 - (n._dir < 0 ? ext : 0));
+    c = Math.max(c, n._x + n._w / 2 + (n._dir > 0 ? ext : 0));
+    b = Math.min(b, n._y - n._h / 2);
+    d = Math.max(d, n._y + n._h / 2);
+  }
+  const vis = new Set(visible.map(n => n.id));
+  for (const l of (list ? [] : (doc.links || []))) {
+    const g = linkGeom(l, vis); if (!g) continue;
+    const hw = l.label ? textW(l.label, LABEL_ST) / 2 + 10 : 0;
+    a = Math.min(a, g.M.x - hw); c = Math.max(c, g.M.x + hw);
+    b = Math.min(b, g.M.y - 12); d = Math.max(d, g.M.y + 12);
+  }
+  return { x: a - pad, y: b - pad, w: c - a + pad * 2, h: d - b + pad * 2 };
+}
+function fitView(list) {
+  layout();
+  if (typeof list === 'function') list = visible.filter(list);
+  if (list && !list.length) list = null;
+  const B = bounds(20, list || null), W = innerWidth, H = innerHeight, top = 60, pad = 30;
+  view.s = Math.min(1.3, Math.max(0.15, Math.min((W - pad * 2) / B.w, (H - top - pad * 2) / B.h)));
+  view.x = W / 2 - (B.x + B.w / 2) * view.s;
+  view.y = top + (H - top) / 2 - (B.y + B.h / 2) * view.s;
+  render();
+  viewChanged();
+}
+function ensureVisible(id) {
+  const n = doc.nodes[id]; if (!n || n._x == null) return;
+  const s = view.s, m = 50, topM = 70;
+  const l = view.x + (n._x - n._w / 2) * s, r = view.x + (n._x + n._w / 2) * s;
+  const t = view.y + (n._y - n._h / 2) * s, b = view.y + (n._y + n._h / 2) * s;
+  let dx = 0, dy = 0;
+  if (l < m) dx = m - l; else if (r > innerWidth - m) dx = innerWidth - m - r;
+  if (t < topM) dy = topM - t; else if (b > innerHeight - m) dy = innerHeight - m - b;
+  if (dx || dy) { view.x += dx; view.y += dy; applyView(); viewChanged(); }
+}
+
+/* ---------- edycja tekstu ---------- */
+function positionEditor() {
+  if (!editing) return;
+  const n = doc.nodes[editing.id]; if (!n || n._x == null) return;
+  const st = n._st, s = view.s, T = theme();
+  const col = n._depth === 0 ? (n.color ? '#ffffff' : T.rootText) : T.text;
+  Object.assign(editor.style, {
+    left: (view.x + (n._x - n._w / 2 + n._ta) * s) + 'px',
+    top: (view.y + (n._y - n._h / 2 + st.padY) * s) + 'px',
+    width: ((n._taw + 6) * s) + 'px',
+    height: (n._lines.length * st.lh * s + 2) + 'px',
+    fontSize: (st.size * s) + 'px',
+    lineHeight: (st.lh * s) + 'px',
+    fontWeight: st.weight,
+    color: col, caretColor: col,
+    textAlign: n._depth === 0 ? 'center' : 'left'
+  });
+}
+function startEdit(id, initial = null, isNew = false) {
+  const n = doc.nodes[id]; if (!n) return;
+  if (editing) commitEdit();
+  if (!isNew) pushHistory();
+  editing = { id, isNew, original: n.text };
+  if (initial !== null) n.text = initial;
+  sel = id;
+  editor.value = n.text;
+  editor.style.display = 'block';
+  render();
+  ensureVisible(id);
+  editor.focus({ preventScroll: true });
+  if (initial === null && !isNew) editor.select();
+  else editor.setSelectionRange(editor.value.length, editor.value.length);
+}
+function commitEdit() {
+  if (!editing) return false;
+  const { id, isNew, original } = editing;
+  editing = null;
+  editor.style.display = 'none';
+  editor.blur();
+  const n = doc.nodes[id];
+  let t = n.text.trim();
+  if (!t) {
+    if (isNew) { restore(undoStack.pop()); changed(); return false; }
+    t = original;
+  }
+  n.text = t;
+  if (!isNew && t === original) undoStack.pop();
+  changed();
+  return true;
+}
+function cancelEdit() {
+  if (!editing) return;
+  const { id, isNew, original } = editing;
+  editing = null;
+  editor.style.display = 'none';
+  editor.blur();
+  if (isNew) restore(undoStack.pop());
+  else { doc.nodes[id].text = original; undoStack.pop(); }
+  changed();
+}
+editor.addEventListener('input', () => {
+  if (!editing) return;
+  doc.nodes[editing.id].text = editor.value;
+  render();
+});
+editor.addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (!editing) return;
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (commitEdit() !== null) addMainTopic(); }
+  else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); commitEdit(); }
+  else if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); }
+  else if (e.key === 'Tab') { e.preventDefault(); const id = editing.id; if (commitEdit()) addChild(id); }
+});
+editor.addEventListener('blur', () => { if (editing) commitEdit(); });
+
+/* ---------- operacje na temacie ---------- */
+function freeSpot(x, y) {
+  layout();
+  const hits = (yy) => visible.some(m => Math.abs(m._x - x) < m._w / 2 + 120 && Math.abs(m._y - yy) < m._h / 2 + 40);
+  for (let i = 0; i < 60; i++) {
+    const yy = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 60;
+    if (!hits(yy)) return { x, y: yy };
+  }
+  return { x, y };
+}
+function addMainTopic(x, y) {
+  if (x == null) {
+    const w = toWorld(innerWidth / 2, (innerHeight + 60) / 2);
+    ({ x, y } = freeSpot(w.x, w.y));
+  }
+  pushHistory();
+  const n = createRoot(Math.round(x), Math.round(y), '');
+  sel = n.id;
+  startEdit(n.id, '', true);
+}
+function addChild(id) {
+  const p = doc.nodes[id]; if (!p) return;
+  pushHistory();
+  p.collapsed = false;
+  const m = createNode(id, '');
+  sel = m.id;
+  startEdit(m.id, '', true);
+}
+function addSibling(id) {
+  const n = doc.nodes[id]; if (!n) return;
+  if (!n.parent) return addChild(id);
+  pushHistory();
+  const p = doc.nodes[n.parent];
+  const m = createNode(p.id, '', p.children.indexOf(id) + 1);
+  if (!p.parent) m.side = n.side;
+  sel = m.id;
+  startEdit(m.id, '', true);
+}
+function nearestRoot(n) {
+  let best = null, bd = Infinity;
+  for (const rid of doc.roots) { const r = doc.nodes[rid]; const d = Math.hypot(r._x - n._x, r._y - n._y); if (d < bd) { bd = d; best = rid; } }
+  return best;
+}
+function deleteNode(id) {
+  const n = doc.nodes[id]; if (!n) return;
+  if (!n.parent) {
+    if (doc.roots.length === 1) { toast('To jedyny temat główny na tej mapie – nie można go usunąć'); return; }
+    if (n.children.length && !confirm(`Usunąć temat główny „${oneLine(n.text)}” razem z ${countSub(id) - 1} podtematami?`)) return;
+    pushHistory();
+    doc.roots.splice(doc.roots.indexOf(id), 1);
+    (function rm(x) { doc.nodes[x].children.forEach(rm); delete doc.nodes[x]; })(id);
+    sel = nearestRoot(n) || doc.roots[0];
+    pruneLinks();
+    changed();
+    return;
+  }
+  pushHistory();
+  const p = doc.nodes[n.parent];
+  const i = p.children.indexOf(id);
+  p.children.splice(i, 1);
+  (function rm(x) { doc.nodes[x].children.forEach(rm); delete doc.nodes[x]; })(id);
+  const ok = c => p.parent || doc.nodes[c].side === n.side;
+  let next = null;
+  for (let j = i; j < p.children.length && !next; j++) if (ok(p.children[j])) next = p.children[j];
+  for (let j = i - 1; j >= 0 && !next; j--) if (ok(p.children[j])) next = p.children[j];
+  sel = next || p.id;
+  pruneLinks();
+  changed();
+}
+/* ---------- ikony, spotlight, grubość ---------- */
+function toggleIcon(k) {
+  if (editing) commitEdit();
+  const n = doc.nodes[sel]; if (!n || !ICONS[k]) return;
+  pushHistory();
+  let ic = (n.icons || []).slice();
+  if (ic.includes(k)) ic = ic.filter(x => x !== k);
+  else { const g = ICON_GROUPS[iconGroup(k)]; if (g.excl) ic = ic.filter(x => !g.keys.includes(x)); ic.push(k); }
+  n.icons = fixIcons(ic);
+  changed();
+}
+function clearIcons() {
+  const n = doc.nodes[sel]; if (!n || !(n.icons || []).length) return;
+  pushHistory(); n.icons = []; changed();
+}
+function cycleProgress(id) {
+  const n = doc.nodes[id]; if (!n) return;
+  const order = ICON_GROUPS[1].keys, cur = (n.icons || []).find(k => order.includes(k));
+  pushHistory();
+  const next = order[(order.indexOf(cur) + 1) % order.length];
+  n.icons = fixIcons([...(n.icons || []).filter(k => k !== cur), next]);
+  changed();
+}
+function renderIconMenu() {
+  const n = doc.nodes[sel], has = new Set(n.icons || []);
+  iconMenu.innerHTML = ICON_GROUPS.map(g => `<div class="mh">${g.name}</div><div class="icgrid">${g.keys.map(k =>
+    `<button class="icb${has.has(k) ? ' on' : ''}" data-icon-toggle="${k}" title="${ICONS[k]}"><svg viewBox="-11 -11 22 22">${iconSVG(k, 0, 0, 18)}</svg></button>`).join('')}</div>`).join('')
+    + `<div class="mline"></div><button data-icon-clear="1"${has.size ? '' : ' disabled'}>Usuń wszystkie ikony z tematu</button>`;
+}
+function startSpot(id) {
+  if (!doc.nodes[id]) return;
+  spot = { id, links: spot ? spot.links : true, sub: spot ? spot.sub : false };
+  selLink = null;
+  render();
+  fitSpot();
+}
+function endSpot() { spot = null; render(); }
+function fitSpot() {
+  if (!spot) return;
+  const SP = spotLevels();
+  fitView(n => SP && SP.lv[n.id] === 1);
+}
+const LW_OPTS = ['auto', 1, 2, 3, 5, 8];
+const LS_OPTS = [[0.6, 'Cieńsze'], [1, 'Normalne'], [1.5, 'Grubsze'], [2.2, 'Najgrubsze']];
+function renderStyleMenu() {
+  const sl = selLink && findLink(selLink), n = doc.nodes[sel];
+  const cur = sl ? (sl.width || null) : (n.lw || null);
+  document.getElementById('lwTitle').textContent = sl ? 'Grubość zaznaczonej strzałki' : 'Grubość linii tej gałęzi';
+  document.getElementById('lwRow').innerHTML = LW_OPTS.map(v => {
+    const on = v === 'auto' ? cur === null : cur === v;
+    const inner = v === 'auto' ? 'Auto' : `<svg viewBox="0 0 40 16"><line x1="4" y1="8" x2="36" y2="8" stroke-width="${v}" stroke-linecap="round"/></svg>`;
+    return `<button class="lwb${on ? ' on' : ''}" data-lw="${v}" title="${v === 'auto' ? 'Domyślna (zależna od poziomu)' : v + ' px'}">${inner}</button>`;
+  }).join('');
+  document.getElementById('lsRow').innerHTML = LS_OPTS.map(([v, lab]) =>
+    `<button class="lwb${(doc.lineScale || 1) === v ? ' on' : ''}" data-ls="${v}">${lab}</button>`).join('');
+}
+function applyLineWidth(v) {
+  const val = v === 'auto' ? null : +v;
+  const sl = selLink && findLink(selLink);
+  pushHistory();
+  if (sl) sl.width = val; else doc.nodes[sel].lw = val;
+  changed();
+  renderStyleMenu();
+}
+function setLineScale(v) {
+  pushHistory();
+  doc.lineScale = +v;
+  changed();
+  renderStyleMenu();
+}
+
+/* ---------- strzałki ---------- */
+const findLink = id => (doc.links || []).find(l => l.id === id);
+function pruneLinks() {
+  doc.links = doc.links.filter(l => doc.nodes[l.from] && doc.nodes[l.to]);
+  if (selLink && !findLink(selLink)) selLink = null;
+}
+const LINK_HINT = 'Kliknij temat, do którego ma prowadzić strzałka (Esc – anuluj)';
+function startLinking(id) {
+  if (!doc.nodes[id]) return;
+  if (editing) commitEdit();
+  selLink = null;
+  linking = { from: id, drag: false, target: null, px: null, py: null };
+  svg.classList.add('linking');
+  render();
+  toast(LINK_HINT);
+}
+function cancelLinking() { linking = null; svg.classList.remove('linking'); render(); }
+function createLink(from, to) {
+  linking = null;
+  svg.classList.remove('linking');
+  if (!to || from === to || !doc.nodes[from] || !doc.nodes[to]) { render(); return; }
+  const ex = doc.links.find(l => l.from === from && l.to === to);
+  if (ex) { selLink = ex.id; render(); toast('Te tematy są już połączone taką strzałką'); return; }
+  pushHistory();
+  const l = { id: 'l' + (doc.nextId++), from, to, label: '', color: null, dir: 'one', bend: 0.15 };
+  doc.links.push(l);
+  selLink = l.id;
+  changed();
+}
+function deleteLink(id) {
+  if (!findLink(id)) return;
+  pushHistory();
+  doc.links = doc.links.filter(l => l.id !== id);
+  selLink = null;
+  changed();
+}
+function editLinkLabel(id) {
+  const l = findLink(id); if (!l) return;
+  const t = prompt('Opis strzałki (zostaw puste, aby usunąć opis):', l.label || '');
+  if (t === null) return;
+  const v = oneLine(t).slice(0, 200);
+  if (v === l.label) return;
+  pushHistory();
+  l.label = v;
+  changed();
+}
+function cycleLinkDir(id) {
+  const l = findLink(id); if (!l) return;
+  pushHistory();
+  l.dir = l.dir === 'one' ? 'both' : l.dir === 'both' ? 'none' : 'one';
+  changed();
+}
+function flipLink(id) {
+  const l = findLink(id); if (!l) return;
+  if (doc.links.some(x => x.from === l.to && x.to === l.from)) { toast('Strzałka w przeciwną stronę już istnieje'); return; }
+  pushHistory();
+  [l.from, l.to] = [l.to, l.from];
+  l.bend = -l.bend;
+  changed();
+}
+
+function toggleCollapse(id) {
+  const n = doc.nodes[id];
+  if (!n || !n.parent || !n.children.length) return;
+  pushHistory();
+  n.collapsed = !n.collapsed;
+  if (n.collapsed && sel !== id && isDesc(sel, id)) sel = id;
+  changed();
+}
+function reorder(dir) {
+  const n = doc.nodes[sel]; if (!n || !n.parent) return;
+  const p = doc.nodes[n.parent], arr = p.children, i = arr.indexOf(n.id);
+  let j = i + dir;
+  while (j >= 0 && j < arr.length && !p.parent && doc.nodes[arr[j]].side !== n.side) j += dir;
+  if (j < 0 || j >= arr.length) return;
+  pushHistory();
+  [arr[i], arr[j]] = [arr[j], arr[i]];
+  changed();
+  ensureVisible(n.id);
+}
+function applyColor(c) {
+  const sl = selLink && findLink(selLink);
+  if (sl) { pushHistory(); sl.color = c === 'auto' ? null : c; changed(); return; }
+  const n = doc.nodes[sel]; if (!n) return;
+  pushHistory();
+  if (c === 'auto') {
+    if (n.parent && !doc.nodes[n.parent].parent) n.color = PALETTE[doc.nodes[n.parent].children.indexOf(n.id) % PALETTE.length];
+    else n.color = null;
+  } else n.color = c;
+  changed();
+}
+function insertByY(parent, id, y) {
+  const n = doc.nodes[id];
+  const arr = parent.children;
+  const at = arr.findIndex(c => {
+    const m = doc.nodes[c];
+    return (parent.parent || m.side === n.side) && m._y != null && m._y > y;
+  });
+  if (at < 0) arr.push(id); else arr.splice(at, 0, id);
+}
+function recolorAfterMove(n, oldDepth) {
+  const nd = depthOf(n.id);
+  if (oldDepth === 0 && nd > 0) n.children.forEach(c => { doc.nodes[c].color = null; });
+  if (nd === 0) {
+    n.color = null;
+    for (const c of n.children) { const k = doc.nodes[c]; k.side = n._dir || 1; k.dx = 0; k.dy = 0; }
+    for (const c of n.children) { const k = doc.nodes[c]; if (!k.color) k.color = pickColor(n.id); }
+  } else if (nd === 1) {
+    if (!n.color || oldDepth === 0) { n.color = null; n.color = pickColor(n.parent); }
+  } else if (oldDepth === 1) n.color = null;
+}
+function detachNode(n) {
+  const oldDepth = depthOf(n.id);
+  const p = doc.nodes[n.parent];
+  p.children.splice(p.children.indexOf(n.id), 1);
+  n.parent = null;
+  n.dx = Math.round(n._x); n.dy = Math.round(n._y);
+  doc.roots.push(n.id);
+  recolorAfterMove(n, oldDepth);
+}
+function moveNode(id, tid, w) {
+  const n = doc.nodes[id], t = doc.nodes[tid];
+  if (tid === n.parent) { n.dx = 0; n.dy = 0; return; }
+  if (isDesc(tid, id)) return;
+  const oldDepth = depthOf(id);
+  if (n.parent) { const old = doc.nodes[n.parent]; old.children.splice(old.children.indexOf(id), 1); }
+  else doc.roots.splice(doc.roots.indexOf(id), 1);
+  n.parent = tid; n.dx = 0; n.dy = 0;
+  t.collapsed = false;
+  if (!t.parent) n.side = w.x >= t._x ? 1 : -1;
+  insertByY(t, id, n._y);
+  recolorAfterMove(n, oldDepth);
+}
+function maybeFlipSide(n) {
+  const r = doc.nodes[n.parent];
+  const side = n._x >= r._x ? 1 : -1;
+  if (side === n.side) return;
+  r.children.splice(r.children.indexOf(n.id), 1);
+  n.side = side; n.dx = 0; n.dy = 0;
+  insertByY(r, n.id, n._y);
+}
+function hitTest(x, y, exclude) {
+  for (let i = visible.length - 1; i >= 0; i--) {
+    const m = visible[i];
+    if (isDesc(m.id, exclude)) continue;
+    if (Math.abs(x - m._x) <= m._w / 2 + 4 && Math.abs(y - m._y) <= m._h / 2 + 4) return m.id;
+  }
+  return null;
+}
+function spatial(n, dx, dy) {
+  let best = null, bs = Infinity;
+  for (const m of visible) {
+    if (m === n) continue;
+    const along = dx ? (m._x - n._x) * dx : (m._y - n._y) * dy;
+    const across = dx ? Math.abs(m._y - n._y) : Math.abs(m._x - n._x);
+    if (along <= 1) continue;
+    const sc = along + across * 2;
+    if (sc < bs) { bs = sc; best = m; }
+  }
+  return best;
+}
+function navigate(k) {
+  const n = doc.nodes[sel]; let t = null;
+  const kids = m => (m._depth === 0 || !m.collapsed) ? m.children.map(id => doc.nodes[id]) : [];
+  const nearestY = (list, y) => list.reduce((b, m) => !b || Math.abs(m._y - y) < Math.abs(b._y - y) ? m : b, null);
+  if (k === 'ArrowLeft' || k === 'ArrowRight') {
+    const d = k === 'ArrowRight' ? 1 : -1;
+    if (n._depth === 0) t = nearestY(kids(n).filter(m => m._dir === d), n._y);
+    else if (n._dir === d) {
+      if (n.collapsed && n.children.length) { pushHistory(); n.collapsed = false; render(); }
+      t = nearestY(kids(n), n._y);
+    } else t = doc.nodes[n.parent];
+    if (!t) t = spatial(n, d, 0);
+  } else {
+    const d = k === 'ArrowDown' ? 1 : -1;
+    if (n.parent) {
+      const sibs = kids(doc.nodes[n.parent]).filter(m => m._dir === n._dir).sort((a, b) => a._y - b._y);
+      t = sibs[sibs.indexOf(n) + d] || null;
+    }
+    if (!t) t = spatial(n, 0, d);
+  }
+  if (t) { sel = t.id; render(); ensureVisible(sel); }
+}
+
+/* ---------- schowek ---------- */
+function outline(id) {
+  const out = [];
+  const ip = n => (n.icons || []).map(k => ICON_MD[k]).join(' ') + ((n.icons || []).length ? ' ' : '');
+  const rec = (nid, lvl) => { const n = doc.nodes[nid]; out.push('  '.repeat(lvl) + '- ' + ip(n) + oneLine(n.text)); n.children.forEach(c => rec(c, lvl + 1)); };
+  const ids = id ? [id] : doc.roots;
+  for (const rid of ids) {
+    if (isRoot(rid)) { out.push('# ' + ip(doc.nodes[rid]) + oneLine(doc.nodes[rid].text), ''); doc.nodes[rid].children.forEach(c => rec(c, 0)); out.push(''); }
+    else rec(rid, 0);
+  }
+  if (!id && doc.links.length) {
+    out.push('## Powiązania', '');
+    for (const l of doc.links) {
+      const arrow = l.dir === 'both' ? '↔' : l.dir === 'none' ? '—' : '→';
+      out.push(`- ${oneLine(doc.nodes[l.from].text)} ${arrow} ${oneLine(doc.nodes[l.to].text)}${l.label ? ': ' + l.label : ''}`);
+    }
+  }
+  return out.join('\n').replace(/\n+$/, '') + '\n';
+}
+function subtreeData(id) {
+  const nodes = {};
+  (function rec(x) { const n = doc.nodes[x]; nodes[x] = JSON.parse(JSON.stringify(n, replacer)); n.children.forEach(rec); })(id);
+  return { rootId: id, nodes };
+}
+function copySel(cut) {
+  const n = doc.nodes[sel]; if (!n) return;
+  clip = { data: subtreeData(sel), md: outline(sel) };
+  try { if (navigator.clipboard) navigator.clipboard.writeText(clip.md).catch(() => {}); } catch (e) {}
+  if (cut && (n.parent || doc.roots.length > 1)) { deleteNode(sel); toast('Wycięto'); }
+  else toast('Skopiowano');
+}
+function pasteData(data) {
+  const target = doc.nodes[sel] ? sel : doc.roots[0];
+  pushHistory();
+  let first = null;
+  (function rec(srcId, parentId, top) {
+    const s = data.nodes[srcId];
+    const n = createNode(parentId, s.text);
+    if (!top) n.color = s.color;
+    else if (doc.nodes[parentId].parent) n.color = null;
+    n.collapsed = !!s.collapsed;
+    n.icons = fixIcons(s.icons);
+    n.lw = validLw(s.lw);
+    if (!first) first = n.id;
+    s.children.forEach(c => rec(c, n.id, false));
+  })(data.rootId, target, true);
+  doc.nodes[target].collapsed = false;
+  sel = first;
+  changed();
+  ensureVisible(sel);
+}
+function plural(n, one, few, many) {
+  if (n === 1) return one;
+  const a = n % 10, b = n % 100;
+  return (a >= 2 && a <= 4 && (b < 12 || b > 14)) ? few : many;
+}
+function pasteOutline(text) {
+  const lines = text.replace(/\r/g, '').split('\n').filter(l => l.trim()).slice(0, 1000);
+  if (!lines.length) return;
+  const items = lines.map(l => {
+    const ind = l.match(/^[ \t]*/)[0].replace(/\t/g, '    ').length;
+    let t = l.trim(), rank = ind;
+    const h = t.match(/^(#{1,6})\s+/);
+    if (h) { rank = h[1].length - 10; t = t.slice(h[0].length); }
+    t = t.replace(/^([-*+•–]|\d+[.)])\s+/, '').replace(/^\[[ xX]\]\s+/, '');
+    return { rank, text: t.trim() || '…', children: [] };
+  });
+  const tops = [], stack = [];
+  for (const it of items) {
+    while (stack.length && stack[stack.length - 1].rank >= it.rank) stack.pop();
+    (stack.length ? stack[stack.length - 1].children : tops).push(it);
+    stack.push(it);
+  }
+  const target = doc.nodes[sel] ? sel : doc.roots[0];
+  pushHistory();
+  let first = null;
+  const add = (it, parentId) => {
+    const n = createNode(parentId, it.text);
+    if (!first) first = n.id;
+    it.children.forEach(c => add(c, n.id));
+  };
+  tops.forEach(it => add(it, target));
+  doc.nodes[target].collapsed = false;
+  sel = first || target;
+  changed();
+  ensureVisible(sel);
+  toast(`Wklejono ${items.length} ${plural(items.length, 'temat', 'tematy', 'tematów')}`);
+}
+document.addEventListener('paste', e => {
+  if (editing || e.target === editor || e.target.tagName === 'INPUT') return;
+  pendingPaste = false;
+  const text = (e.clipboardData && e.clipboardData.getData('text/plain')) || '';
+  e.preventDefault();
+  if (clip && (!text || text === clip.md)) pasteData(clip.data);
+  else if (text.trim()) pasteOutline(text);
+});
+
+/* ---------- pliki ---------- */
+function fileBase() {
+  return displayName().replace(/[\\/:*?"<>|]+/g, '-').slice(0, 60) || 'mapa-mysli';
+}
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+const saveDlg = document.getElementById('saveDlg'), saveName = document.getElementById('saveName');
+function saveJSON() {
+  if (editing) commitEdit();
+  closeMenus();
+  saveName.value = (currentFileName || (fileBase() + '.json')).replace(/\.json$/i, '');
+  saveDlg.hidden = false;
+  saveName.focus();
+  saveName.select();
+}
+function closeSaveDlg() { saveDlg.hidden = true; saveName.blur(); }
+function doSave() {
+  const base = saveName.value.trim().replace(/\.json$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[.\s]+|[.\s]+$/g, '');
+  if (!base) { toast('Wpisz nazwę pliku'); saveName.focus(); return; }
+  const name = base.slice(0, 120) + '.json';
+  closeSaveDlg();
+  download(new Blob([serialize(true)], { type: 'application/json' }), name);
+  currentFileName = name;
+  saveCurrent(false);
+  toast('Zapisano plik ' + name);
+}
+document.getElementById('saveForm').addEventListener('submit', e => { e.preventDefault(); doSave(); });
+saveDlg.addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Escape') { e.preventDefault(); closeSaveDlg(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); doSave(); }
+});
+function loadFile(file) {
+  if (!file) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const o = JSON.parse(rd.result);
+      const nd = normalize(o.map || o);
+      if (!nd.name && nd.nodes[nd.roots[0]].text === 'Główny temat') nd.name = file.name.replace(/\.json$/i, '');
+      if (editing) commitEdit();
+      saveCurrent(false);
+      stashHistory();
+      const id = newMapId();
+      addMapToIndex(id, nd);
+      activate(id, nd, null, file.name);
+      toast('Otwarto „' + file.name + '” jako nową mapę');
+    } catch (err) {
+      toast('Nie udało się wczytać pliku – to nie jest zapisana mapa myśli');
+    }
+  };
+  rd.readAsText(file);
+}
+fileInput.addEventListener('change', () => { loadFile(fileInput.files[0]); fileInput.value = ''; });
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => { e.preventDefault(); const fl = e.dataTransfer && e.dataTransfer.files[0]; if (fl) loadFile(fl); });
+
+function exportSVGString() {
+  layout();
+  const B = bounds(32), T = theme();
+  const w = Math.ceil(B.w), h = Math.ceil(B.h);
+  const s = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${f(B.x)} ${f(B.y)} ${w} ${h}"><rect x="${f(B.x)}" y="${f(B.y)}" width="${w}" height="${h}" fill="${T.bg}"/>${buildScene(false)}</svg>`;
+  return { svg: s, w, h };
+}
+function exportSVG() {
+  const { svg: s } = exportSVGString();
+  download(new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + s], { type: 'image/svg+xml' }), fileBase() + '.svg');
+}
+function exportPNG() {
+  const { svg: s, w, h } = exportSVGString();
+  const scale = Math.min(2, 8000 / Math.max(w, h));
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    c.toBlob(b => b ? download(b, fileBase() + '.png') : toast('Nie udało się utworzyć obrazu'), 'image/png');
+  };
+  img.onerror = () => toast('Nie udało się utworzyć obrazu');
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+}
+function exportMD() {
+  download(new Blob([outline(null)], { type: 'text/markdown' }), fileBase() + '.md');
+}
+
+/* ---------- komunikaty i menu ---------- */
+let toastTimer = null;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+function closeMenus() { document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open')); }
+function toggleHelp(force) { helpEl.hidden = force !== undefined ? !force : !helpEl.hidden; }
+
+const actions = {
+  newMap, duplicate: duplicateMap,
+  rename() { renameMap(mapId); },
+  open() { fileInput.click(); },
+  save: saveJSON,
+  png: exportPNG, svg: exportSVG, md: exportMD,
+  undo, redo,
+  mainTopic() { addMainTopic(); },
+  link() { startLinking(sel); },
+  spot() { if (spot && spot.id === sel) endSpot(); else startSpot(sel); },
+  spotEnd: endSpot,
+  spotFit: fitSpot,
+  spotLinks() { if (spot) { spot.links = !spot.links; render(); } },
+  spotSub() { if (spot) { spot.sub = !spot.sub; render(); } },
+  linkLabel() { if (selLink) editLinkLabel(selLink); },
+  linkDir() { if (selLink) cycleLinkDir(selLink); },
+  linkFlip() { if (selLink) flipLink(selLink); },
+  linkDelete() { if (selLink) deleteLink(selLink); },
+  child() { addChild(sel); },
+  sibling() { addSibling(sel); },
+  delete() { deleteNode(sel); },
+  tidy() { pushHistory(); for (const id in doc.nodes) { const n = doc.nodes[id]; if (n.parent) { n.dx = 0; n.dy = 0; } } changed(); fitView(); },
+  theme() { document.body.classList.toggle('dark'); store.set(K_THEME, document.body.classList.contains('dark') ? 'dark' : 'light'); render(); },
+  help() { toggleHelp(); },
+  saveCancel: closeSaveDlg,
+  allMaps: openMapsDlg,
+  mapsClose: closeMapsDlg,
+  mapsPrev() { mapsPage--; renderMapsDlg(); },
+  mapsNext() { mapsPage++; renderMapsDlg(); },
+  changelog() { toggleHelp(true); const c = document.getElementById('changelog'); if (c) c.scrollIntoView({ block: 'start' }); },
+  zoomIn() { zoomAt(1.2, innerWidth / 2, innerHeight / 2); },
+  zoomOut() { zoomAt(1 / 1.2, innerWidth / 2, innerHeight / 2); },
+  fit: fitView
+};
+
+document.getElementById('swatches').innerHTML = PALETTE.map(c => `<button class="sw" data-color="${c}" title="${c}" style="background:${c}"></button>`).join('');
+document.getElementById('customColor').addEventListener('change', e => { applyColor(e.target.value); closeMenus(); });
+
+document.querySelectorAll('#toolbar, #zoombar, #linkbar, #spotbar').forEach(el =>
+  el.addEventListener('pointerdown', e => { lastClick = { id: null, t: 0 }; if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'LABEL') e.preventDefault(); }));
+
+document.addEventListener('click', e => {
+  if (e.target === helpEl) { toggleHelp(false); return; }
+  if (e.target === saveDlg) { closeSaveDlg(); return; }
+  const t = e.target;
+  const ren = t.closest('[data-maprename]');
+  if (ren) { if (editing) commitEdit(); renameMap(ren.dataset.maprename); renderMapsDlg(); return; }
+  const del = t.closest('[data-mapdel]');
+  if (del) { deleteMap(del.dataset.mapdel); renderMapsDlg(); return; }
+  const mi = t.closest('[data-map]');
+  if (mi) { closeMenus(); closeMapsDlg(); switchMap(mi.dataset.map); return; }
+  if (e.target === mapsDlg) { closeMapsDlg(); return; }
+  const it = t.closest('[data-icon-toggle]');
+  if (it) { toggleIcon(it.dataset.iconToggle); renderIconMenu(); return; }
+  if (t.closest('[data-icon-clear]')) { clearIcons(); renderIconMenu(); return; }
+  const lwb = t.closest('[data-lw]');
+  if (lwb) { if (editing) commitEdit(); applyLineWidth(lwb.dataset.lw); return; }
+  const lsb = t.closest('[data-ls]');
+  if (lsb) { if (editing) commitEdit(); setLineScale(lsb.dataset.ls); return; }
+  const sw = t.closest('[data-color]');
+  if (sw) { if (editing) commitEdit(); applyColor(sw.dataset.color); closeMenus(); return; }
+  const b = t.closest('[data-act]');
+  if (!b) { if (!t.closest('.menu')) closeMenus(); return; }
+  const act = b.dataset.act;
+  if (act === 'mainMenu' || act === 'colorMenu' || act === 'iconMenu') {
+    const m = document.getElementById(act), was = m.classList.contains('open');
+    closeMenus();
+    if (!was) {
+      if (editing) commitEdit();
+      if (act === 'mainMenu') { saveCurrent(false); renderMenu(); }
+      if (act === 'colorMenu') renderStyleMenu();
+      if (act === 'iconMenu') renderIconMenu();
+      m.classList.add('open');
+    }
+    return;
+  }
+  closeMenus();
+  if (editing) commitEdit();
+  if (actions[act]) actions[act]();
+});
+
+/* ---------- mysz i dotyk ---------- */
+svg.addEventListener('pointerdown', e => {
+  if (e.button !== 0 && e.button !== 1) return;
+  closeMenus();
+  if (editing) commitEdit();
+  e.preventDefault();
+  const now = performance.now();
+  const capture = () => { try { svg.setPointerCapture(e.pointerId); } catch (err) {} };
+  if (linking && !linking.drag && e.button === 0) {
+    const t = e.target.closest('[data-id]');
+    if (t) createLink(linking.from, t.getAttribute('data-id')); else cancelLinking();
+    return;
+  }
+  if (e.button === 0) {
+    const lh = e.target.closest('[data-linkhandle]');
+    if (lh) {
+      const w = toWorld(e.clientX, e.clientY);
+      linking = { from: lh.getAttribute('data-linkhandle'), drag: true, moved: false, sx: e.clientX, sy: e.clientY, target: null, px: w.x, py: w.y };
+      svg.classList.add('linking');
+      capture();
+      return;
+    }
+    const tg = e.target.closest('[data-toggle]');
+    if (tg) { toggleCollapse(tg.getAttribute('data-toggle')); return; }
+    const pgI = e.target.closest('[data-prog]');
+    if (pgI) { const id = pgI.getAttribute('data-prog'); sel = id; selLink = null; cycleProgress(id); return; }
+    const lk = e.target.closest('[data-link]');
+    if (lk) {
+      const id = lk.getAttribute('data-link');
+      if (selLink === id && lastClick.id === 'L' + id && now - lastClick.t < 420) { lastClick = { id: null, t: 0 }; editLinkLabel(id); return; }
+      lastClick = { id: 'L' + id, t: now };
+      selLink = id;
+      render();
+      bendDrag = { id, sx: e.clientX, sy: e.clientY, moved: false };
+      capture();
+      return;
+    }
+  }
+  if (selLink) { selLink = null; render(); }
+  const ng = e.button === 0 ? e.target.closest('[data-id]') : null;
+  if (ng) {
+    const id = ng.getAttribute('data-id');
+    if (lastClick.id === id && now - lastClick.t < 420) { lastClick = { id: null, t: 0 }; startEdit(id); return; }
+    lastClick = { id, t: now, x: e.clientX, y: e.clientY };
+    sel = id;
+    render();
+    const n = doc.nodes[id];
+    drag = { id, sx: e.clientX, sy: e.clientY, ox: n.dx || 0, oy: n.dy || 0, moved: false, target: null };
+  } else {
+    if (e.button === 0 && lastClick.id === '__bg' && now - lastClick.t < 420 && Math.hypot(e.clientX - lastClick.x, e.clientY - lastClick.y) < 8) {
+      lastClick = { id: null, t: 0 };
+      const w = toWorld(e.clientX, e.clientY);
+      addMainTopic(w.x, w.y);
+      return;
+    }
+    lastClick = { id: '__bg', t: now, x: e.clientX, y: e.clientY };
+    pan = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
+    svg.classList.add('panning');
+  }
+  try { svg.setPointerCapture(e.pointerId); } catch (err) {}
+});
+svg.addEventListener('pointermove', e => {
+  if (linking) {
+    const w = toWorld(e.clientX, e.clientY);
+    linking.px = w.x; linking.py = w.y;
+    if (linking.drag && !linking.moved && Math.hypot(e.clientX - linking.sx, e.clientY - linking.sy) > 4) linking.moved = true;
+    const t = hitTest(w.x, w.y, null);
+    linking.target = t && t !== linking.from ? t : null;
+    render();
+    return;
+  }
+  if (bendDrag) {
+    if (!bendDrag.moved) {
+      if (Math.hypot(e.clientX - bendDrag.sx, e.clientY - bendDrag.sy) < 4) return;
+      pushHistory();
+      bendDrag.moved = true;
+      lastClick = { id: null, t: 0 };
+    }
+    const l = findLink(bendDrag.id), g = l && l._g;
+    if (g) {
+      const w = toWorld(e.clientX, e.clientY);
+      const cx = 2 * w.x - g.mx, cy = 2 * w.y - g.my;
+      l.bend = Math.max(-2, Math.min(2, ((cx - g.mx) * g.px + (cy - g.my) * g.py) / g.len));
+      render();
+    }
+    return;
+  }
+  if (drag) {
+    const ddx = e.clientX - drag.sx, ddy = e.clientY - drag.sy;
+    if (!drag.moved) {
+      if (Math.hypot(ddx, ddy) < 4) return;
+      pushHistory();
+      drag.moved = true;
+      lastClick = { id: null, t: 0 };
+      svg.classList.add('dragging');
+    }
+    const n = doc.nodes[drag.id];
+    n.dx = drag.ox + ddx / view.s;
+    n.dy = drag.oy + ddy / view.s;
+    const w = toWorld(e.clientX, e.clientY);
+    drag.target = hitTest(w.x, w.y, drag.id);
+    render();
+  } else if (pan) {
+    view.x = pan.vx + e.clientX - pan.sx;
+    view.y = pan.vy + e.clientY - pan.sy;
+    if (Math.hypot(e.clientX - pan.sx, e.clientY - pan.sy) > 6) lastClick = { id: null, t: 0 };
+    applyView();
+  }
+});
+function endPointer(e) {
+  if (linking && linking.drag) {
+    if (linking.moved) { if (linking.target) createLink(linking.from, linking.target); else cancelLinking(); }
+    else { linking.drag = false; render(); toast(LINK_HINT); }
+  }
+  if (bendDrag) { const b = bendDrag; bendDrag = null; if (b.moved) changed(); else render(); }
+  if (drag) {
+    const d = drag; drag = null;
+    svg.classList.remove('dragging');
+    if (d.moved) {
+      const n = doc.nodes[d.id];
+      if (d.target) moveNode(d.id, d.target, toWorld(e.clientX, e.clientY));
+      else if (n.parent && e.shiftKey) { detachNode(n); toast('Temat jest teraz osobnym tematem głównym'); }
+      else if (n.parent && !doc.nodes[n.parent].parent) maybeFlipSide(n);
+      changed();
+    }
+  }
+  if (pan) { pan = null; svg.classList.remove('panning'); viewChanged(); }
+}
+svg.addEventListener('pointerup', endPointer);
+svg.addEventListener('pointercancel', endPointer);
+svg.addEventListener('wheel', e => {
+  e.preventDefault();
+  let dx = e.deltaX, dy = e.deltaY;
+  if (e.deltaMode === 1) { dx *= 16; dy *= 16; } else if (e.deltaMode === 2) { dx *= innerWidth; dy *= innerHeight; }
+  if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-Math.max(-60, Math.min(60, dy)) * 0.01), e.clientX, e.clientY);
+  else { view.x -= dx; view.y -= dy; applyView(); viewChanged(); }
+}, { passive: false });
+
+/* ---------- klawiatura ---------- */
+document.addEventListener('keydown', e => {
+  if (e.target === editor || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  const k = e.key;
+  if (!helpEl.hidden) { if (k === 'Escape' || k === 'F1') { e.preventDefault(); toggleHelp(false); } return; }
+  if (linking) { if (k === 'Escape') { e.preventDefault(); cancelLinking(); } return; }
+  if (!saveDlg.hidden) { if (k === 'Escape') closeSaveDlg(); return; }
+  if (!mapsDlg.hidden) { if (k === 'Escape') closeMapsDlg(); return; }
+  const altGr = e.getModifierState && e.getModifierState('AltGraph');
+  const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !altGr;
+  if (mod) {
+    const kl = k.toLowerCase();
+    if (kl === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+    else if ((kl === 'z' && e.shiftKey) || kl === 'y') { e.preventDefault(); redo(); }
+    else if (kl === 's') { e.preventDefault(); saveJSON(); }
+    else if (kl === 'o') { e.preventDefault(); fileInput.click(); }
+    else if (kl === 'c') copySel(false);
+    else if (kl === 'x') copySel(true);
+    else if (kl === 'v') { pendingPaste = true; setTimeout(() => { if (pendingPaste) { pendingPaste = false; if (clip) pasteData(clip.data); } }, 120); }
+    else if (k === 'Enter') { e.preventDefault(); addMainTopic(); }
+    else if (kl === 'k') { e.preventDefault(); startLinking(sel); }
+    else if (k === '.') { e.preventDefault(); actions.spot(); }
+    else if (k === '=' || k === '+') { e.preventDefault(); actions.zoomIn(); }
+    else if (k === '-') { e.preventDefault(); actions.zoomOut(); }
+    else if (k === '0') { e.preventDefault(); fitView(); }
+    else if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); reorder(k === 'ArrowUp' ? -1 : 1); }
+    return;
+  }
+  if (!doc.nodes[sel]) sel = doc.roots[0];
+  if (selLink) {
+    if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); deleteLink(selLink); return; }
+    if (k === 'F2' || k === 'Enter') { e.preventDefault(); editLinkLabel(selLink); return; }
+    if (k === 'Escape') { selLink = null; render(); return; }
+    if (k === 'Shift' || k === 'Control' || k === 'Alt') return;
+    selLink = null; render();
+  }
+  switch (k) {
+    case 'Tab': e.preventDefault(); addChild(sel); return;
+    case 'Enter': e.preventDefault(); addSibling(sel); return;
+    case 'Delete': case 'Backspace': e.preventDefault(); deleteNode(sel); return;
+    case 'F2': e.preventDefault(); startEdit(sel); return;
+    case 'F1': e.preventDefault(); toggleHelp(true); return;
+    case ' ': e.preventDefault(); toggleCollapse(sel); return;
+    case 'Escape': if (document.querySelector('.menu.open')) closeMenus(); else if (spot) endSpot(); return;
+    case 'ArrowLeft': case 'ArrowRight': case 'ArrowUp': case 'ArrowDown': e.preventDefault(); navigate(k); return;
+  }
+  if (k.length === 1 && !e.metaKey && (!e.altKey || altGr || e.ctrlKey)) { e.preventDefault(); startEdit(sel, k); }
+});
+
+window.addEventListener('beforeunload', () => saveCurrent(false));
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveCurrent(false); });
+window.addEventListener('resize', () => applyView());
+
+/* ---------- start ---------- */
+(function init() {
+  const th = store.get(K_THEME);
+  if (th === 'dark' || (!th && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) document.body.classList.add('dark');
+
+  try { mapIndex = JSON.parse(store.get(K_INDEX) || '[]'); if (!Array.isArray(mapIndex)) mapIndex = []; } catch (e) { mapIndex = []; }
+  mapIndex = mapIndex.filter(m => m && typeof m.id === 'string');
+
+  // przeniesienie mapy z poprzedniej wersji aplikacji
+  const old = store.get(K_OLD);
+  if (old) {
+    try {
+      const o = JSON.parse(old);
+      const d = normalize(o.map), id = newMapId();
+      store.set(K_MAP(id), JSON.stringify({ map: docObj(d), view: o.view, file: o.file || null }, replacer));
+      mapIndex.unshift({ id, name: displayName(d), updated: Date.now() });
+      saveIndex();
+      store.set(K_CUR, id);
+    } catch (e) {}
+    store.del(K_OLD);
+  }
+
+  const order = [store.get(K_CUR), ...mapIndex.slice().sort((a, b) => b.updated - a.updated).map(m => m.id)];
+  for (const id of order) {
+    if (!id || !mapIndex.some(m => m.id === id)) continue;
+    const m = readMap(id);
+    if (m) { activate(id, m.doc, m.view, m.file); return; }
+  }
+  const id = newMapId(), d = demoDoc();
+  addMapToIndex(id, d);
+  activate(id, d, null, null);
+})();
+
+(function versionInfo() {
+  document.getElementById('helpVer').textContent = 'wersja ' + APP_VERSION;
+  document.getElementById('chlog').innerHTML = CHANGELOG.map(c =>
+    `<li><b>${esc(c.v)}</b> <span class="d">${esc(c.d)}</span><ul>${c.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></li>`).join('');
+  const seen = store.get(K_VERSION);
+  if (seen && seen !== APP_VERSION) setTimeout(() => toast('Zaktualizowano do wersji ' + APP_VERSION + ' – zmiany znajdziesz w Menu → Co nowego'), 400);
+  store.set(K_VERSION, APP_VERSION);
+})();
+</script>
+</body>
+</html>
