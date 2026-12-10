@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<!-- Mapa myśli – wersja 1.5 (3.12.2026) -->
+<!-- Mapa myśli – wersja 1.6.1 (10.12.2026) -->
 <html lang="pl">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XFmrNdDjV84vOJl8Hrj7glZz2sWAzXFmNeHEV0Q+RM8='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mapa myśli</title>
 <style>
@@ -128,6 +129,9 @@ button.active { background:var(--accentBg); color:var(--accent); }
 .chlog b { display:inline-block; min-width:52px; }
 .chlog .d { color:var(--muted); font-size:12px; }
 .chlog ul { margin:3px 0 0 18px; padding:0; }
+#notice { position:fixed; left:10px; right:10px; margin:0 auto; width:fit-content; max-width:calc(100vw - 20px); bottom:64px; z-index:38; display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:center;
+  background:var(--panel); border:1.5px solid #d4a72c; border-radius:12px; padding:6px 8px 6px 14px; box-shadow:0 8px 24px rgba(0,0,0,.16); font-size:13px; }
+#notice[hidden] { display:none; }
 #linkbar { position:absolute; z-index:9; display:flex; gap:2px; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:4px;
   box-shadow:0 6px 18px rgba(0,0,0,.12); transform:translate(-50%, calc(-100% - 14px)); }
 #linkbar[hidden] { display:none; }
@@ -143,7 +147,7 @@ body.dark #toast { background:#e8e8ea; color:#17181b; }
 <body>
 
 <svg id="canvas" xmlns="http://www.w3.org/2000/svg"><g id="vp"></g></svg>
-<textarea id="editor" spellcheck="true" rows="1"></textarea>
+<textarea id="editor" spellcheck="true" rows="1" maxlength="5000"></textarea>
 
 <div id="toolbar">
   <div class="dd">
@@ -302,12 +306,18 @@ body.dark #toast { background:#e8e8ea; color:#17181b; }
     <h2>Zapisz mapę do pliku</h2>
     <label for="saveName">Nazwa pliku</label>
     <div class="fname"><input id="saveName" type="text" spellcheck="false" maxlength="120"><span>.json</span></div>
-    <p class="note">Plik trafi do folderu pobranych. Jeśli jest tam już plik o tej nazwie, przeglądarka może dopisać numer, np. „(1)”.</p>
+    <p class="note">Plik trafi do folderu pobranych. Mapa dostanie tę samą nazwę. Jeśli w Pobranych jest już plik o tej nazwie, przeglądarka może dopisać numer, np. „(1)”.</p>
     <div class="dlg-btns">
       <button type="button" data-act="saveCancel">Anuluj</button>
       <button type="submit" class="primary">Zapisz</button>
     </div>
   </form>
+</div>
+
+<div id="notice" hidden>
+  <span id="noticeText"></span>
+  <button data-act="noticeReload" id="bNoticeReload" class="primary">Wczytaj zmiany</button>
+  <button data-act="noticeKeep" id="bNoticeKeep">Zostaw moją wersję</button>
 </div>
 
 <div id="toast"></div>
@@ -323,8 +333,14 @@ const THEMES = {
   light: { bg:'#f6f5f1', rootFill:'#2b2d42', rootText:'#ffffff', nodeFill:'#ffffff', text:'#1f2328', mix:'#ffffff', mixAmt:0.82, selection:'#2f6fde', toggleFill:'#ffffff', link:'#7b8190' },
   dark:  { bg:'#17181b', rootFill:'#e8e8ea', rootText:'#17181b', nodeFill:'#222428', text:'#e8e8ea', mix:'#17181b', mixAmt:0.68, selection:'#6ea0ff', toggleFill:'#222428', link:'#9aa0a6' }
 };
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6.1';
 const CHANGELOG = [
+  { v: '1.6.1', d: '10.12.2026', items: [
+    'Bezpieczeństwo: polityka CSP – przeglądarka blokuje aplikacji jakiekolwiek połączenia sieciowe i uruchamianie obcych skryptów.',
+    'Bezpieczeństwo: dokładniejsze sprawdzanie wczytywanych plików (nietypowe klucze, nieprawidłowe liczby), limit 10 MB i 20 000 tematów.',
+    'Kilka kart naraz: lista map synchronizuje się między kartami, a zmiana tej samej mapy w innej karcie pokazuje ostrzeżenie z wyborem wersji.'
+  ] },
+  { v: '1.6', d: '10.12.2026', items: ['Zapis do pliku nadaje mapie tę samą nazwę co plikowi .json, a okno zapisu podpowiada aktualną nazwę mapy.', 'Otwarcie pliku .json nadaje mapie nazwę pliku (bez dopisków przeglądarki typu „(1)”).'] },
   { v: '1.5', d: '3.12.2026', items: ['Menu pokazuje 5 ostatnio zmienianych map.', 'Nowe okno „Wszystkie mapy”: wyszukiwanie po nazwie, sortowanie (ostatnio zmienione, najstarsze, nazwa A–Z) i podział na strony po 12 map.'] },
   { v: '1.4', d: '3.12.2026', items: ['Zapis do pliku otwiera okno z nazwą pliku: podpowiada obecną nazwę, ale możesz wpisać własną. Wybrana nazwa jest zapamiętywana dla tej mapy.'] },
   { v: '1.3.1', d: '3.12.2026', items: ['Zwijanie i rozwijanie gałęzi nie przesuwa już innych tematów – zwinięta gałąź zachowuje swoje miejsce na mapie.'] },
@@ -489,24 +505,33 @@ function iconSVG(k, cx, cy, sz) {
   return '';
 }
 
+const MAX_NODES = 20000, MAX_TEXT = 5000, MAX_FILE = 10 * 1024 * 1024;
+const own = (obj, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(obj, k);
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const num = (v, lim, def) => { v = +v; return isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : def; };
+const validColor = c => (typeof c === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) ? c : null;
 function normalize(o) {
-  if (!o || typeof o !== 'object' || !o.nodes) throw new Error('Nieprawidłowy plik');
-  let roots = Array.isArray(o.roots) ? o.roots : (o.rootId ? [o.rootId] : []);
-  roots = roots.filter(r => o.nodes[r]);
+  if (!isObj(o) || !isObj(o.nodes)) throw new Error('Nieprawidłowy plik');
+  const N = o.nodes;
+  const node = k => (own(N, k) && isObj(N[k])) ? N[k] : null;
+  let roots = Array.isArray(o.roots) ? o.roots : (typeof o.rootId === 'string' ? [o.rootId] : []);
+  roots = roots.filter(r => node(r));
   if (!roots.length) throw new Error('Nieprawidłowy plik');
   const out = { name: (typeof o.name === 'string' && o.name.trim()) ? o.name.trim().slice(0, 80) : null, roots: [], nextId: 1, nodes: {}, links: [] };
-  const seen = new Set(), idMap = {};
+  const seen = new Set(), idMap = new Map();
+  let count = 0;
   function walk(oldId, parentNew, depth) {
-    if (seen.has(oldId) || depth > 400 || !o.nodes[oldId]) return null;
+    const s = node(oldId);
+    if (!s || seen.has(oldId) || depth > 400) return null;
+    if (++count > MAX_NODES) throw new Error('too-many');
     seen.add(oldId);
-    const s = o.nodes[oldId];
     const id = 'n' + (out.nextId++);
-    idMap[oldId] = id;
-    const n = mk(id, parentNew, String(s.text == null ? '' : s.text));
+    idMap.set(oldId, id);
+    const n = mk(id, parentNew, typeof s.text === 'string' ? s.text.slice(0, MAX_TEXT) : (typeof s.text === 'number' ? String(s.text) : ''));
     n.side = s.side === -1 ? -1 : 1;
-    n.color = (typeof s.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(s.color)) ? s.color : null;
-    n.collapsed = !!s.collapsed;
-    n.dx = +s.dx || 0; n.dy = +s.dy || 0;
+    n.color = validColor(s.color);
+    n.collapsed = s.collapsed === true;
+    n.dx = num(s.dx, 1e6, 0); n.dy = num(s.dy, 1e6, 0);
     n.icons = fixIcons(s.icons);
     n.lw = validLw(s.lw);
     out.nodes[id] = n;
@@ -515,17 +540,17 @@ function normalize(o) {
   }
   for (const r of roots) { const id = walk(r, null, 0); if (id) out.roots.push(id); }
   const pairs = new Set();
-  for (const l of (Array.isArray(o.links) ? o.links : [])) {
-    if (!l) continue;
-    const from = idMap[l.from], to = idMap[l.to];
+  for (const l of (Array.isArray(o.links) ? o.links : []).slice(0, MAX_NODES)) {
+    if (!isObj(l) || typeof l.from !== 'string' || typeof l.to !== 'string') continue;
+    const from = idMap.get(l.from), to = idMap.get(l.to);
     if (!from || !to || from === to || pairs.has(from + '>' + to)) continue;
     pairs.add(from + '>' + to);
     out.links.push({
       id: 'l' + (out.nextId++), from, to,
-      label: String(l.label || '').slice(0, 200),
-      color: (typeof l.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(l.color)) ? l.color : null,
+      label: typeof l.label === 'string' ? oneLine(l.label).slice(0, 200) : '',
+      color: validColor(l.color),
       dir: ['one', 'both', 'none'].includes(l.dir) ? l.dir : 'one',
-      bend: isFinite(+l.bend) ? Math.max(-2, Math.min(2, +l.bend)) : 0.15,
+      bend: num(l.bend, 2, 0.15),
       width: validLw(l.width)
     });
   }
@@ -561,19 +586,64 @@ function viewChanged() {
   clearTimeout(viewTimer);
   viewTimer = setTimeout(() => saveCurrent(false), 600);
 }
-function saveIndex() { store.set(K_INDEX, JSON.stringify(mapIndex)); }
+function loadIndex() {
+  let a;
+  try { a = JSON.parse(store.get(K_INDEX) || '[]'); } catch (e) { a = []; }
+  if (!Array.isArray(a)) a = [];
+  const seen = new Set();
+  return a.filter(m => isObj(m) && typeof m.id === 'string' && /^m[0-9a-z]{1,40}$/i.test(m.id) && !seen.has(m.id) && seen.add(m.id))
+    .map(m => ({ id: m.id, name: typeof m.name === 'string' ? m.name.slice(0, 80) : '', updated: num(m.updated, 1e15, 0) }));
+}
+// Każda zmiana listy map: odczyt z pamięci → zmiana → zapis. Dzięki temu karty nie nadpisują sobie listy.
+function updateIndex(fn) {
+  const list = loadIndex();
+  fn(list);
+  mapIndex = list;
+  store.set(K_INDEX, JSON.stringify(list));
+}
 function saveCurrent(touch) {
   if (!mapId || !doc) return;
   clearTimeout(saveTimer);
   const ok = store.set(K_MAP(mapId), JSON.stringify({ map: JSON.parse(serialize(false)), view, file: currentFileName }));
   if (!ok && touch) toast('Nie udało się zapisać w przeglądarce – zapisz mapę do pliku');
-  let e = mapIndex.find(m => m.id === mapId);
-  if (!e) { e = { id: mapId, name: '', updated: Date.now() }; mapIndex.unshift(e); }
-  e.name = displayName();
-  if (touch) e.updated = Date.now();
-  saveIndex();
+  updateIndex(list => {
+    let e = list.find(m => m.id === mapId);
+    if (!e) { e = { id: mapId, name: '', updated: Date.now() }; list.unshift(e); }
+    e.name = displayName();
+    if (touch) e.updated = Date.now();
+  });
   if (mainMenu.classList.contains('open')) renderMenu();
 }
+/* ---------- kilka kart naraz ---------- */
+const noticeEl = document.getElementById('notice');
+function showNotice(kind) {
+  document.getElementById('noticeText').textContent = kind === 'deleted'
+    ? 'Ta mapa została usunięta w innej karcie lub oknie.'
+    : 'Ta mapa została zmieniona w innej karcie lub oknie.';
+  document.getElementById('bNoticeReload').hidden = kind === 'deleted';
+  document.getElementById('bNoticeKeep').textContent = kind === 'deleted' ? 'Zachowaj ją tutaj' : 'Zostaw moją wersję';
+  noticeEl.hidden = false;
+}
+function hideNotice() { noticeEl.hidden = true; }
+function reloadFromStorage() {
+  const m = readMap(mapId);
+  hideNotice();
+  if (!m) { toast('Nie udało się wczytać zmian'); return; }
+  if (editing) commitEdit();
+  pushHistory();                 // Ctrl+Z wróci do wersji z tej karty
+  doc = m.doc;
+  changed();
+  toast('Wczytano zmiany z innej karty (Ctrl+Z przywróci poprzednią wersję)');
+}
+window.addEventListener('storage', e => {
+  if (e.key === K_INDEX || e.key === null) {
+    mapIndex = loadIndex();
+    if (mainMenu.classList.contains('open')) renderMenu();
+    renderMapsDlg();
+  }
+  if (mapId && (e.key === K_MAP(mapId) || e.key === null)) showNotice(e.newValue === null ? 'deleted' : 'changed');
+});
+
 function newMapId() { return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 function readMap(id) {
   const s = store.get(K_MAP(id));
@@ -586,7 +656,8 @@ function activate(id, d, v, file) {
   selLink = null; linking = null; spot = null;
   const h = histories[id]; undoStack = h ? h.u : []; redoStack = h ? h.r : [];
   store.set(K_CUR, id);
-  if (v && isFinite(v.x) && isFinite(v.y) && v.s > 0) { view = { x: +v.x, y: +v.y, s: +v.s }; changed(); }
+  hideNotice();
+  if (isObj(v) && isFinite(v.x) && isFinite(v.y) && v.s > 0) { view = { x: num(v.x, 1e7, 0), y: num(v.y, 1e7, 0), s: Math.min(3, Math.max(0.15, +v.s)) }; changed(); }
   else { changed(); fitView(); }
 }
 function switchMap(id) {
@@ -599,8 +670,7 @@ function switchMap(id) {
   activate(id, m.doc, m.view, m.file);
 }
 function addMapToIndex(id, d) {
-  mapIndex.unshift({ id, name: displayName(d), updated: Date.now() });
-  saveIndex();
+  updateIndex(list => list.unshift({ id, name: displayName(d), updated: Date.now() }));
 }
 function newMap() {
   if (editing) commitEdit();
@@ -634,8 +704,7 @@ function renameMap(id) {
   if (isCur) changed();
   else {
     store.set(K_MAP(id), JSON.stringify({ map: docObj(d), view: m.view, file: m.file }, replacer));
-    const e = mapIndex.find(x => x.id === id); if (e) e.name = displayName(d);
-    saveIndex();
+    updateIndex(list => { const e = list.find(x => x.id === id); if (e) e.name = displayName(d); });
   }
   renderMenu();
 }
@@ -645,8 +714,7 @@ function deleteMap(id) {
   if (editing) commitEdit();
   store.del(K_MAP(id));
   delete histories[id];
-  mapIndex = mapIndex.filter(x => x.id !== id);
-  saveIndex();
+  updateIndex(list => { const i = list.findIndex(x => x.id === id); if (i >= 0) list.splice(i, 1); });
   if (id === mapId) {
     mapId = null;
     const next = mapIndex.slice().sort((a, b) => b.updated - a.updated).find(x => readMap(x.id));
@@ -1464,7 +1532,7 @@ function outline(id) {
   }
   if (!id && doc.links.length) {
     out.push('## Powiązania', '');
-    for (const l of doc.links) {
+    for (const l of doc.links.filter(l => doc.nodes[l.from] && doc.nodes[l.to])) {
       const arrow = l.dir === 'both' ? '↔' : l.dir === 'none' ? '—' : '→';
       out.push(`- ${oneLine(doc.nodes[l.from].text)} ${arrow} ${oneLine(doc.nodes[l.to].text)}${l.label ? ': ' + l.label : ''}`);
     }
@@ -1565,7 +1633,7 @@ const saveDlg = document.getElementById('saveDlg'), saveName = document.getEleme
 function saveJSON() {
   if (editing) commitEdit();
   closeMenus();
-  saveName.value = (currentFileName || (fileBase() + '.json')).replace(/\.json$/i, '');
+  saveName.value = fileBase();
   saveDlg.hidden = false;
   saveName.focus();
   saveName.select();
@@ -1574,8 +1642,10 @@ function closeSaveDlg() { saveDlg.hidden = true; saveName.blur(); }
 function doSave() {
   const base = saveName.value.trim().replace(/\.json$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[.\s]+|[.\s]+$/g, '');
   if (!base) { toast('Wpisz nazwę pliku'); saveName.focus(); return; }
-  const name = base.slice(0, 120) + '.json';
+  const mapName = base.slice(0, 80), name = mapName + '.json';
   closeSaveDlg();
+  doc.name = mapName;            // mapa dostaje tę samą nazwę co plik
+  changed();
   download(new Blob([serialize(true)], { type: 'application/json' }), name);
   currentFileName = name;
   saveCurrent(false);
@@ -1589,12 +1659,14 @@ saveDlg.addEventListener('keydown', e => {
 });
 function loadFile(file) {
   if (!file) return;
+  if (file.size > MAX_FILE) { toast('Plik jest za duży – limit to 10 MB'); return; }
   const rd = new FileReader();
   rd.onload = () => {
     try {
       const o = JSON.parse(rd.result);
       const nd = normalize(o.map || o);
-      if (!nd.name && nd.nodes[nd.roots[0]].text === 'Główny temat') nd.name = file.name.replace(/\.json$/i, '');
+      const fromFile = file.name.replace(/\.json$/i, '').replace(/\s*\(\d+\)$/, '').trim().slice(0, 80);
+      if (fromFile) nd.name = fromFile;   // mapa dostaje nazwę pliku
       if (editing) commitEdit();
       saveCurrent(false);
       stashHistory();
@@ -1603,7 +1675,9 @@ function loadFile(file) {
       activate(id, nd, null, file.name);
       toast('Otwarto „' + file.name + '” jako nową mapę');
     } catch (err) {
-      toast('Nie udało się wczytać pliku – to nie jest zapisana mapa myśli');
+      toast(err && err.message === 'too-many'
+        ? 'Mapa ma za dużo tematów – limit to 20 000'
+        : 'Nie udało się wczytać pliku – to nie jest zapisana mapa myśli');
     }
   };
   rd.readAsText(file);
@@ -1677,6 +1751,8 @@ const actions = {
   theme() { document.body.classList.toggle('dark'); store.set(K_THEME, document.body.classList.contains('dark') ? 'dark' : 'light'); render(); },
   help() { toggleHelp(); },
   saveCancel: closeSaveDlg,
+  noticeReload: reloadFromStorage,
+  noticeKeep() { hideNotice(); saveCurrent(true); },
   allMaps: openMapsDlg,
   mapsClose: closeMapsDlg,
   mapsPrev() { mapsPage--; renderMapsDlg(); },
@@ -1690,7 +1766,7 @@ const actions = {
 document.getElementById('swatches').innerHTML = PALETTE.map(c => `<button class="sw" data-color="${c}" title="${c}" style="background:${c}"></button>`).join('');
 document.getElementById('customColor').addEventListener('change', e => { applyColor(e.target.value); closeMenus(); });
 
-document.querySelectorAll('#toolbar, #zoombar, #linkbar, #spotbar').forEach(el =>
+document.querySelectorAll('#toolbar, #zoombar, #linkbar, #spotbar, #notice').forEach(el =>
   el.addEventListener('pointerdown', e => { lastClick = { id: null, t: 0 }; if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'LABEL') e.preventDefault(); }));
 
 document.addEventListener('click', e => {
@@ -1929,8 +2005,7 @@ window.addEventListener('resize', () => applyView());
   const th = store.get(K_THEME);
   if (th === 'dark' || (!th && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) document.body.classList.add('dark');
 
-  try { mapIndex = JSON.parse(store.get(K_INDEX) || '[]'); if (!Array.isArray(mapIndex)) mapIndex = []; } catch (e) { mapIndex = []; }
-  mapIndex = mapIndex.filter(m => m && typeof m.id === 'string');
+  mapIndex = loadIndex();
 
   // przeniesienie mapy z poprzedniej wersji aplikacji
   const old = store.get(K_OLD);
@@ -1939,8 +2014,7 @@ window.addEventListener('resize', () => applyView());
       const o = JSON.parse(old);
       const d = normalize(o.map), id = newMapId();
       store.set(K_MAP(id), JSON.stringify({ map: docObj(d), view: o.view, file: o.file || null }, replacer));
-      mapIndex.unshift({ id, name: displayName(d), updated: Date.now() });
-      saveIndex();
+      updateIndex(list => list.unshift({ id, name: displayName(d), updated: Date.now() }));
       store.set(K_CUR, id);
     } catch (e) {}
     store.del(K_OLD);
