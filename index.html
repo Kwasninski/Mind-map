@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<!-- Mapa myśli – wersja 1.6.1 (10.12.2026) -->
+<!-- Mapa myśli – wersja 1.7 (10.12.2026) -->
 <html lang="pl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XFmrNdDjV84vOJl8Hrj7glZz2sWAzXFmNeHEV0Q+RM8='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-E+v/ebLi53diaXCp8LD2QNdXXp53qeOkY0fElExMpJM='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mapa myśli</title>
 <style>
@@ -132,6 +132,15 @@ button.active { background:var(--accentBg); color:var(--accent); }
 #notice { position:fixed; left:10px; right:10px; margin:0 auto; width:fit-content; max-width:calc(100vw - 20px); bottom:64px; z-index:38; display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:center;
   background:var(--panel); border:1.5px solid #d4a72c; border-radius:12px; padding:6px 8px 6px 14px; box-shadow:0 8px 24px rgba(0,0,0,.16); font-size:13px; }
 #notice[hidden] { display:none; }
+#imgView { position:fixed; inset:0; z-index:45; background:rgba(0,0,0,.82); display:flex; align-items:center; justify-content:center; cursor:zoom-out; }
+#imgView[hidden] { display:none; }
+#imgView img { max-width:94vw; max-height:94vh; border-radius:6px; box-shadow:0 10px 40px rgba(0,0,0,.5); background:#fff; }
+#canvas [data-img] { cursor:zoom-in; }
+#canvas [data-imgresize] { cursor:nwse-resize; }
+.mstore { font-size:11px; color:var(--muted); padding:0 10px 2px; }
+.mstore .bar { height:4px; border-radius:2px; background:var(--border); margin-top:4px; overflow:hidden; }
+.mstore .bar i { display:block; height:100%; background:var(--accent); }
+.mstore.warn .bar i { background:#e5534b; }
 #linkbar { position:absolute; z-index:9; display:flex; gap:2px; background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:4px;
   box-shadow:0 6px 18px rgba(0,0,0,.12); transform:translate(-50%, calc(-100% - 14px)); }
 #linkbar[hidden] { display:none; }
@@ -166,6 +175,16 @@ body.dark #toast { background:#e8e8ea; color:#17181b; }
   <div class="dd">
     <button data-act="iconMenu" title="Ikony do oznaczania tematu: priorytet, postęp, znaczniki"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.4l-5.1 2.8 1.1-5.7-4.3-4 5.8-.7z"/></svg>Ikony ▾</button>
     <div class="menu" id="iconMenu"></div>
+  </div>
+  <div class="dd">
+    <button data-act="imgMenu" title="Zdjęcie w temacie (Ctrl+V wkleja ze schowka, można też przeciągnąć plik)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg>Obraz ▾</button>
+    <div class="menu" id="imgMenu">
+      <button data-act="imgInsert">Wstaw zdjęcie z pliku…</button>
+      <button data-act="imgView" id="bImgView">Pokaż powiększone</button>
+      <button data-act="imgRemove" id="bImgRemove">Usuń zdjęcie z tematu</button>
+      <div class="mline"></div>
+      <div class="mstore">Wklejanie: Ctrl+V · albo przeciągnij plik na temat</div>
+    </div>
   </div>
   <button data-act="spot" id="bSpot" title="Spotlight – wyróżnij zaznaczony temat z jego gałęziami i powiązaniami (Ctrl+.)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Spotlight</button>
   <button data-act="delete" id="bDelete" title="Usuń temat z podtematami (Delete)">Usuń</button>
@@ -239,6 +258,15 @@ body.dark #toast { background:#e8e8ea; color:#17181b; }
       <tr><td><kbd>Delete</kbd></td><td>usuń zaznaczoną strzałkę</td></tr>
       <tr><td>menu <b>Kolor</b></td><td>zmień kolor zaznaczonej strzałki</td></tr>
     </table>
+    <h3>Zdjęcia</h3>
+    <table>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>wklej zdjęcie ze schowka do zaznaczonego tematu (zastępuje poprzednie zdjęcie; <kbd>Ctrl</kbd>+<kbd>Z</kbd> cofa)</td></tr>
+      <tr><td>przeciągnij plik zdjęcia</td><td>na temat – wstawia do niego; na puste tło – tworzy nowy temat główny ze zdjęciem</td></tr>
+      <tr><td>menu <b>Obraz</b></td><td>wstaw z pliku, pokaż powiększone, usuń</td></tr>
+      <tr><td>uchwyt w rogu zdjęcia</td><td>przeciągnij, aby zmienić rozmiar zdjęcia na mapie</td></tr>
+      <tr><td>dwuklik na zdjęciu</td><td>podgląd w pełnym rozmiarze</td></tr>
+    </table>
+    <p>Zdjęcia są zmniejszane do 1000 px i kompresowane. Zajmują jednak miejsce w pamięci przeglądarki (ok. 5 MB na wszystkie mapy) – stan pamięci widać na dole Menu.</p>
     <h3>Ikony</h3>
     <table>
       <tr><td>menu <b>Ikony</b></td><td>dodaj lub zdejmij ikonę z zaznaczonego tematu: priorytet 1–5, postęp, znaczniki (✓, ✗, ?, !, gwiazdka, pomysł, flaga, ryzyko, termin…)</td></tr>
@@ -322,6 +350,8 @@ body.dark #toast { background:#e8e8ea; color:#17181b; }
 
 <div id="toast"></div>
 <input type="file" id="fileInput" accept=".json,application/json" hidden>
+<input type="file" id="imgInput" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden>
+<div id="imgView" hidden><img id="imgViewImg" alt=""></div>
 
 <script>
 'use strict';
@@ -333,8 +363,13 @@ const THEMES = {
   light: { bg:'#f6f5f1', rootFill:'#2b2d42', rootText:'#ffffff', nodeFill:'#ffffff', text:'#1f2328', mix:'#ffffff', mixAmt:0.82, selection:'#2f6fde', toggleFill:'#ffffff', link:'#7b8190' },
   dark:  { bg:'#17181b', rootFill:'#e8e8ea', rootText:'#17181b', nodeFill:'#222428', text:'#e8e8ea', mix:'#17181b', mixAmt:0.68, selection:'#6ea0ff', toggleFill:'#222428', link:'#9aa0a6' }
 };
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '1.7';
 const CHANGELOG = [
+  { v: '1.7', d: '10.12.2026', items: [
+    'Zdjęcia w tematach: Ctrl+V ze schowka, przeciągnięcie pliku na temat albo menu „Obraz”. Przeciągnięcie zdjęcia na puste tło tworzy nowy temat główny ze zdjęciem.',
+    'Zdjęcia są automatycznie zmniejszane i kompresowane; rozmiar na mapie zmienisz, przeciągając uchwyt w rogu zdjęcia; dwuklik na zdjęciu otwiera podgląd.',
+    'W Menu widać, ile pamięci przeglądarki zajmują mapy.'
+  ] },
   { v: '1.6.1', d: '10.12.2026', items: [
     'Bezpieczeństwo: polityka CSP – przeglądarka blokuje aplikacji jakiekolwiek połączenia sieciowe i uruchamianie obcych skryptów.',
     'Bezpieczeństwo: dokładniejsze sprawdzanie wczytywanych plików (nietypowe klucze, nieprawidłowe liczby), limit 10 MB i 20 000 tematów.',
@@ -363,7 +398,7 @@ const iconMenu = document.getElementById('iconMenu'), spotbar = document.getElem
 let doc, sel, visible = [];
 let view = { x: 0, y: 0, s: 1 };
 let undoStack = [], redoStack = [];
-let selLink = null, linking = null, bendDrag = null, spot = null;
+let selLink = null, linking = null, bendDrag = null, spot = null, imgDrag = null, editing_keepEmpty = null;
 let editing = null, drag = null, pan = null, clip = null, pendingPaste = false;
 let lastClick = { id: null, t: 0, x: 0, y: 0 };
 let currentFileName = null;
@@ -382,7 +417,7 @@ const oneLine = s => String(s || '').replace(/\s+/g, ' ').trim();
 
 /* ---------- model ---------- */
 function mk(id, parent, text) {
-  return { id, parent, text, children: [], side: 1, color: null, collapsed: false, dx: 0, dy: 0, icons: [], lw: null };
+  return { id, parent, text, children: [], side: 1, color: null, collapsed: false, dx: 0, dy: 0, icons: [], lw: null, img: null };
 }
 const isRoot = id => !doc.nodes[id].parent;
 function rootOf(id) { let m = doc.nodes[id]; while (m.parent) m = doc.nodes[m.parent]; return m; }
@@ -509,6 +544,8 @@ const MAX_NODES = 20000, MAX_TEXT = 5000, MAX_FILE = 10 * 1024 * 1024;
 const own = (obj, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(obj, k);
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const num = (v, lim, def) => { v = +v; return isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : def; };
+const IMG_ID = /^i[0-9a-z]{4,40}$/;
+const validImgData = d => typeof d === 'string' && d.length < 3e6 && /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+\/]+=*$/.test(d);
 const validColor = c => (typeof c === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) ? c : null;
 function normalize(o) {
   if (!isObj(o) || !isObj(o.nodes)) throw new Error('Nieprawidłowy plik');
@@ -517,7 +554,7 @@ function normalize(o) {
   let roots = Array.isArray(o.roots) ? o.roots : (typeof o.rootId === 'string' ? [o.rootId] : []);
   roots = roots.filter(r => node(r));
   if (!roots.length) throw new Error('Nieprawidłowy plik');
-  const out = { name: (typeof o.name === 'string' && o.name.trim()) ? o.name.trim().slice(0, 80) : null, roots: [], nextId: 1, nodes: {}, links: [] };
+  const out = { name: (typeof o.name === 'string' && o.name.trim()) ? o.name.trim().slice(0, 80) : null, roots: [], nextId: 1, nodes: {}, links: [], images: {} };
   const seen = new Set(), idMap = new Map();
   let count = 0;
   function walk(oldId, parentNew, depth) {
@@ -534,6 +571,14 @@ function normalize(o) {
     n.dx = num(s.dx, 1e6, 0); n.dy = num(s.dy, 1e6, 0);
     n.icons = fixIcons(s.icons);
     n.lw = validLw(s.lw);
+    if (isObj(s.img) && typeof s.img.id === 'string' && IMG_ID.test(s.img.id)) {
+      const data = (isObj(o.images) && own(o.images, s.img.id)) ? o.images[s.img.id] : (imgs.has(s.img.id) ? imgs.get(s.img.id) : null);
+      const w = num(s.img.w, 5000, 0), h = num(s.img.h, 5000, 0);
+      if (validImgData(data) && w >= 1 && h >= 1) {
+        n.img = { id: s.img.id, w, h, dw: Math.max(40, Math.min(800, num(s.img.dw, 800, Math.min(w, 260)))) };
+        out.images[s.img.id] = data;
+      }
+    }
     out.nodes[id] = n;
     for (const c of (Array.isArray(s.children) ? s.children : [])) { const cid = walk(c, id, depth + 1); if (cid) n.children.push(cid); }
     return id;
@@ -558,8 +603,21 @@ function normalize(o) {
   return out;
 }
 const replacer = (k, v) => (k && k[0] === '_') ? undefined : v;
+// Zdjęcia trzymamy poza dokumentem (w „imgs”), żeby historia cofania nie kopiowała ich przy każdej zmianie.
+// Do pliku i pamięci przeglądarki trafiają tylko zdjęcia faktycznie użyte na mapie.
+const imgs = new Map();
+function usedImages(d) {
+  const out = {};
+  for (const id in d.nodes) {
+    const im = d.nodes[id].img; if (!im) continue;
+    const data = (d.images && d.images[im.id]) || imgs.get(im.id);
+    if (data) out[im.id] = data;
+  }
+  return out;
+}
+function adoptImages(d) { for (const k in (d.images || {})) imgs.set(k, d.images[k]); delete d.images; }
 function docObj(d) {
-  return { format: 'mapa-mysli', version: 3, appVersion: APP_VERSION, name: d.name, roots: d.roots, nextId: d.nextId, nodes: d.nodes, links: d.links || [], lineScale: d.lineScale || 1 };
+  return { format: 'mapa-mysli', version: 4, appVersion: APP_VERSION, name: d.name, roots: d.roots, nextId: d.nextId, nodes: d.nodes, links: d.links || [], lineScale: d.lineScale || 1, images: usedImages(d) };
 }
 function serialize(pretty) { return JSON.stringify(docObj(doc), replacer, pretty ? 2 : 0); }
 function displayName(d) {
@@ -604,8 +662,8 @@ function updateIndex(fn) {
 function saveCurrent(touch) {
   if (!mapId || !doc) return;
   clearTimeout(saveTimer);
-  const ok = store.set(K_MAP(mapId), JSON.stringify({ map: JSON.parse(serialize(false)), view, file: currentFileName }));
-  if (!ok && touch) toast('Nie udało się zapisać w przeglądarce – zapisz mapę do pliku');
+  const ok = store.set(K_MAP(mapId), JSON.stringify({ map: docObj(doc), view, file: currentFileName }, replacer));
+  if (!ok && touch) toast('Pamięć przeglądarki jest pełna – zapisz mapę do pliku albo usuń część zdjęć lub map');
   updateIndex(list => {
     let e = list.find(m => m.id === mapId);
     if (!e) { e = { id: mapId, name: '', updated: Date.now() }; list.unshift(e); }
@@ -631,6 +689,7 @@ function reloadFromStorage() {
   if (!m) { toast('Nie udało się wczytać zmian'); return; }
   if (editing) commitEdit();
   pushHistory();                 // Ctrl+Z wróci do wersji z tej karty
+  adoptImages(m.doc);
   doc = m.doc;
   changed();
   toast('Wczytano zmiany z innej karty (Ctrl+Z przywróci poprzednią wersję)');
@@ -652,6 +711,7 @@ function readMap(id) {
 }
 function stashHistory() { if (mapId) histories[mapId] = { u: undoStack, r: redoStack }; }
 function activate(id, d, v, file) {
+  adoptImages(d);
   mapId = id; doc = d; sel = doc.roots[0]; currentFileName = file || null;
   selLink = null; linking = null; spot = null;
   const h = histories[id]; undoStack = h ? h.u : []; redoStack = h ? h.r : [];
@@ -797,6 +857,7 @@ function renderMenu() {
     <div class="mh">Ostatnie mapy</div>
     ${list.slice(0, RECENT).map(mapItemHTML).join('')}
     <button data-act="allMaps" class="allmaps"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Pokaż wszystkie mapy (${list.length})…</button>
+    ${(() => { const u = storageUsage(), pct = Math.min(100, u / 5e6 * 100); return `<div class="mstore${pct > 80 ? ' warn' : ''}" title="Przybliżone zajęcie pamięci przeglądarki przez wszystkie mapy">Pamięć przeglądarki: ${u < 1e6 ? Math.max(1, Math.round(u / 1e3)) + ' KB' : (u / 1e6).toFixed(1).replace('.', ',') + ' MB'} z ok. 5 MB<div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div></div>`; })()}
     <div class="mver"><span>Mapa myśli · wersja ${APP_VERSION}</span><button data-act="changelog">Co nowego</button></div>`;
 }
 
@@ -829,12 +890,18 @@ function measure(n, depth, hidden) {
   const ic = n.icons || [];
   n._isz = depth === 0 ? 20 : depth === 1 ? 17 : 15;
   n._iconW = ic.length ? ic.length * (n._isz + 3) + 3 : 0;
-  n._lines = wrapText(n.text, st, n._iconW);
+  const im = n.img && imgs.has(n.img.id) ? n.img : null;
+  n._imW = im ? im.dw : 0;
+  n._imH = im ? Math.round(im.dw * im.h / im.w) : 0;
+  const needText = !im || n.text || ic.length || (editing && editing.id === n.id);
+  n._lines = needText ? wrapText(n.text, st, n._iconW) : [];
+  n._imGap = im && n._lines.length ? 8 : 0;
+  n._ty = st.padY + n._imH + n._imGap;
   let mw = 0;
   for (const l of n._lines) mw = Math.max(mw, textW(l, st));
   n._tw = Math.ceil(mw);
-  n._w = Math.max(depth === 0 ? 90 : 40, n._tw + st.padX * 2 + n._iconW);
-  n._h = n._lines.length * st.lh + st.padY * 2;
+  n._w = Math.max(depth === 0 ? 90 : 40, n._tw + st.padX * 2 + n._iconW, n._imW + st.padX * 2);
+  n._h = n._lines.length * st.lh + n._imH + n._imGap + st.padY * 2;
   n._tx0 = depth === 0 ? Math.max(st.padX, (n._w - n._iconW - n._tw) / 2) : st.padX;
   n._ta = n._tx0 + n._iconW;
   n._taw = n._w - n._ta - n._tx0;
@@ -1000,14 +1067,19 @@ function buildScene(live) {
     if (isSel) g += `<rect x="-4" y="-4" width="${n._w + 8}" height="${n._h + 8}" rx="${st.rx + 4}" fill="none" stroke="${T.selection}" stroke-width="2.5"/>`;
     g += `<rect width="${n._w}" height="${n._h}" rx="${st.rx}" fill="${fill}"${stroke ? ` stroke="${stroke}" stroke-width="${sw}"` : ''}/>`;
     const hide = live && editing && editing.id === n.id;
+    if (n._imW) {
+      const ix = (n._w - n._imW) / 2;
+      g += `<image href="${imgs.get(n.img.id)}" x="${f(ix)}" y="${st.padY}" width="${n._imW}" height="${n._imH}" preserveAspectRatio="xMidYMid meet"${live ? ` data-img="${n.id}"` : ''}/>`;
+      if (isSel && !editing) g += `<rect x="${f(ix + n._imW - 7)}" y="${f(st.padY + n._imH - 7)}" width="12" height="12" rx="3" fill="${T.selection}" stroke="#ffffff" stroke-width="1.5" data-imgresize="${n.id}"><title>Przeciągnij, aby zmienić rozmiar zdjęcia</title></rect>`;
+    }
     (n.icons || []).forEach((k, i) => {
-      const ix = n._tx0 + i * (n._isz + 3) + n._isz / 2, iy = st.padY + st.lh / 2;
+      const ix = n._tx0 + i * (n._isz + 3) + n._isz / 2, iy = n._ty + st.lh / 2;
       const ig = iconSVG(k, ix, iy, n._isz);
       g += (live && k[0] === 'g') ? `<g data-prog="${n.id}"><title>Kliknij, aby zmienić postęp</title>${ig}</g>` : ig;
     });
     const tx = d === 0 ? n._ta + n._taw / 2 : n._ta, anchor = d === 0 ? 'middle' : 'start';
     n._lines.forEach((l, i) => {
-      g += `<text x="${f(tx)}" y="${f(st.padY + i * st.lh + st.lh / 2)}" text-anchor="${anchor}" dominant-baseline="central" font-family="${FONT}" font-size="${st.size}" font-weight="${st.weight}" fill="${tc}" xml:space="preserve"${hide ? ' opacity="0"' : ''}>${esc(l)}</text>`;
+      g += `<text x="${f(tx)}" y="${f(n._ty + i * st.lh + st.lh / 2)}" text-anchor="${anchor}" dominant-baseline="central" font-family="${FONT}" font-size="${st.size}" font-weight="${st.weight}" fill="${tc}" xml:space="preserve"${hide ? ' opacity="0"' : ''}>${esc(l)}</text>`;
     });
     g += '</g>';
     if (d > 0 && n.children.length) {
@@ -1129,9 +1201,9 @@ function positionEditor() {
   const col = n._depth === 0 ? (n.color ? '#ffffff' : T.rootText) : T.text;
   Object.assign(editor.style, {
     left: (view.x + (n._x - n._w / 2 + n._ta) * s) + 'px',
-    top: (view.y + (n._y - n._h / 2 + st.padY) * s) + 'px',
+    top: (view.y + (n._y - n._h / 2 + n._ty) * s) + 'px',
     width: ((n._taw + 6) * s) + 'px',
-    height: (n._lines.length * st.lh * s + 2) + 'px',
+    height: (Math.max(1, n._lines.length) * st.lh * s + 2) + 'px',
     fontSize: (st.size * s) + 'px',
     lineHeight: (st.lh * s) + 'px',
     fontWeight: st.weight,
@@ -1162,10 +1234,13 @@ function commitEdit() {
   editor.blur();
   const n = doc.nodes[id];
   let t = n.text.trim();
-  if (!t) {
+  if (!t && (n.img || editing_keepEmpty === id)) {
+    // temat ze zdjęciem może nie mieć tekstu
+  } else if (!t) {
     if (isNew) { restore(undoStack.pop()); changed(); return false; }
     t = original;
   }
+  editing_keepEmpty = null;
   n.text = t;
   if (!isNew && t === original) undoStack.pop();
   changed();
@@ -1523,7 +1598,7 @@ function navigate(k) {
 /* ---------- schowek ---------- */
 function outline(id) {
   const out = [];
-  const ip = n => (n.icons || []).map(k => ICON_MD[k]).join(' ') + ((n.icons || []).length ? ' ' : '');
+  const ip = n => (n.icons || []).map(k => ICON_MD[k]).join(' ') + ((n.icons || []).length ? ' ' : '') + (n.img ? '[zdjęcie] ' : '');
   const rec = (nid, lvl) => { const n = doc.nodes[nid]; out.push('  '.repeat(lvl) + '- ' + ip(n) + oneLine(n.text)); n.children.forEach(c => rec(c, lvl + 1)); };
   const ids = id ? [id] : doc.roots;
   for (const rid of ids) {
@@ -1546,7 +1621,10 @@ function subtreeData(id) {
 }
 function copySel(cut) {
   const n = doc.nodes[sel]; if (!n) return;
-  clip = { data: subtreeData(sel), md: outline(sel) };
+  const data = subtreeData(sel);
+  data.images = {};
+  for (const k in data.nodes) { const im = data.nodes[k].img; if (im && imgs.has(im.id)) data.images[im.id] = imgs.get(im.id); }
+  clip = { data, md: outline(sel) };
   try { if (navigator.clipboard) navigator.clipboard.writeText(clip.md).catch(() => {}); } catch (e) {}
   if (cut && (n.parent || doc.roots.length > 1)) { deleteNode(sel); toast('Wycięto'); }
   else toast('Skopiowano');
@@ -1563,6 +1641,7 @@ function pasteData(data) {
     n.collapsed = !!s.collapsed;
     n.icons = fixIcons(s.icons);
     n.lw = validLw(s.lw);
+    if (s.img && data.images && data.images[s.img.id]) { imgs.set(s.img.id, data.images[s.img.id]); n.img = { ...s.img }; }
     if (!first) first = n.id;
     s.children.forEach(c => rec(c, n.id, false));
   })(data.rootId, target, true);
@@ -1608,7 +1687,86 @@ function pasteOutline(text) {
   ensureVisible(sel);
   toast(`Wklejono ${items.length} ${plural(items.length, 'temat', 'tematy', 'tematów')}`);
 }
+/* ---------- zdjęcia ---------- */
+const IMG_MAX = 1000, IMG_FILE_MAX = 25 * 1024 * 1024;
+const imgInput = document.getElementById('imgInput'), imgView = document.getElementById('imgView');
+function isImageFile(f) { return f && /^image\/(png|jpeg|webp|gif|bmp)$/.test(f.type); }
+async function processImage(file) {
+  if (!isImageFile(file)) throw new Error('type');
+  if (file.size > IMG_FILE_MAX) throw new Error('size');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('decode')); i.src = url; });
+    let w = img.naturalWidth, h = img.naturalHeight;
+    if (!w || !h) throw new Error('decode');
+    const k = Math.min(1, IMG_MAX / Math.max(w, h));
+    w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    let data = '';
+    ctx.drawImage(img, 0, 0, w, h);
+    data = c.toDataURL('image/webp', 0.84);
+    if (!data.startsWith('data:image/webp')) {          // przeglądarka bez WebP: JPEG na białym tle
+      ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+      data = c.toDataURL('image/jpeg', 0.85);
+    }
+    if (!validImgData(data)) throw new Error('decode');
+    return { data, w, h };
+  } finally { URL.revokeObjectURL(url); }
+}
+function imgError(err) {
+  toast(err && err.message === 'size' ? 'Zdjęcie jest za duże – limit to 25 MB'
+    : err && err.message === 'type' ? 'Ten format nie jest obsługiwany – użyj PNG, JPG, WebP, GIF lub BMP'
+    : 'Nie udało się wczytać zdjęcia');
+}
+async function attachImage(nodeId, file, newRootAt) {
+  try {
+    const r = await processImage(file);
+    const id = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    imgs.set(id, r.data);
+    pushHistory();
+    let n;
+    if (newRootAt) n = createRoot(Math.round(newRootAt.x), Math.round(newRootAt.y), '');
+    else { n = doc.nodes[nodeId]; if (!n) { undoStack.pop(); return; } }
+    n.img = { id, w: r.w, h: r.h, dw: Math.min(r.w, 260) };
+    sel = n.id; selLink = null;
+    changed();
+    ensureVisible(n.id);
+    toast(`Dodano zdjęcie (${Math.round(r.data.length * 0.75 / 1024)} KB)`);
+  } catch (err) { imgError(err); }
+}
+function removeImage() {
+  const n = doc.nodes[sel]; if (!n || !n.img) return;
+  pushHistory();
+  n.img = null;
+  if (!n.text.trim()) n.text = 'Temat';
+  changed();
+}
+function openImgView(id) {
+  const n = doc.nodes[id]; if (!n || !n.img || !imgs.has(n.img.id)) return;
+  document.getElementById('imgViewImg').src = imgs.get(n.img.id);
+  imgView.hidden = false;
+}
+function closeImgView() { imgView.hidden = true; document.getElementById('imgViewImg').removeAttribute('src'); }
+imgView.addEventListener('click', closeImgView);
+imgInput.addEventListener('change', () => { const f = imgInput.files[0]; imgInput.value = ''; if (f) attachImage(sel, f); });
+function storageUsage() {
+  let n = 0;
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('mapa-mysli:')) n += k.length + (localStorage.getItem(k) || '').length; } } catch (e) {}
+  return n;   // znaki; limit przeglądarek to ok. 5 mln
+}
+
 document.addEventListener('paste', e => {
+  const items = e.clipboardData ? [...e.clipboardData.items] : [];
+  const imgItem = items.find(i => i.kind === 'file' && /^image\//.test(i.type));
+  if (imgItem && e.target.tagName !== 'INPUT') {
+    e.preventDefault();
+    pendingPaste = false;
+    let target = sel;
+    if (editing) { target = editing.id; editing_keepEmpty = editing.id; commitEdit(); }
+    attachImage(target, imgItem.getAsFile());
+    return;
+  }
   if (editing || e.target === editor || e.target.tagName === 'INPUT') return;
   pendingPaste = false;
   const text = (e.clipboardData && e.clipboardData.getData('text/plain')) || '';
@@ -1684,7 +1842,17 @@ function loadFile(file) {
 }
 fileInput.addEventListener('change', () => { loadFile(fileInput.files[0]); fileInput.value = ''; });
 window.addEventListener('dragover', e => e.preventDefault());
-window.addEventListener('drop', e => { e.preventDefault(); const fl = e.dataTransfer && e.dataTransfer.files[0]; if (fl) loadFile(fl); });
+window.addEventListener('drop', e => {
+  e.preventDefault();
+  const fl = e.dataTransfer && e.dataTransfer.files[0];
+  if (!fl) return;
+  if (isImageFile(fl)) {
+    if (editing) commitEdit();
+    layout();
+    const w = toWorld(e.clientX, e.clientY), hit = hitTest(w.x, w.y, null);
+    if (hit) attachImage(hit, fl); else attachImage(null, fl, w);
+  } else loadFile(fl);
+});
 
 function exportSVGString() {
   layout();
@@ -1751,6 +1919,9 @@ const actions = {
   theme() { document.body.classList.toggle('dark'); store.set(K_THEME, document.body.classList.contains('dark') ? 'dark' : 'light'); render(); },
   help() { toggleHelp(); },
   saveCancel: closeSaveDlg,
+  imgInsert() { imgInput.click(); },
+  imgView() { openImgView(sel); },
+  imgRemove: removeImage,
   noticeReload: reloadFromStorage,
   noticeKeep() { hideNotice(); saveCurrent(true); },
   allMaps: openMapsDlg,
@@ -1792,7 +1963,7 @@ document.addEventListener('click', e => {
   const b = t.closest('[data-act]');
   if (!b) { if (!t.closest('.menu')) closeMenus(); return; }
   const act = b.dataset.act;
-  if (act === 'mainMenu' || act === 'colorMenu' || act === 'iconMenu') {
+  if (act === 'mainMenu' || act === 'colorMenu' || act === 'iconMenu' || act === 'imgMenu') {
     const m = document.getElementById(act), was = m.classList.contains('open');
     closeMenus();
     if (!was) {
@@ -1800,6 +1971,7 @@ document.addEventListener('click', e => {
       if (act === 'mainMenu') { saveCurrent(false); renderMenu(); }
       if (act === 'colorMenu') renderStyleMenu();
       if (act === 'iconMenu') renderIconMenu();
+      if (act === 'imgMenu') { const has = !!(doc.nodes[sel] && doc.nodes[sel].img); document.getElementById('bImgView').disabled = !has; document.getElementById('bImgRemove').disabled = !has; }
       m.classList.add('open');
     }
     return;
@@ -1833,6 +2005,12 @@ svg.addEventListener('pointerdown', e => {
     }
     const tg = e.target.closest('[data-toggle]');
     if (tg) { toggleCollapse(tg.getAttribute('data-toggle')); return; }
+    const rz = e.target.closest('[data-imgresize]');
+    if (rz) {
+      const n = doc.nodes[rz.getAttribute('data-imgresize')];
+      if (n && n.img) { imgDrag = { id: n.id, sx: e.clientX, dw: n.img.dw, moved: false }; capture(); }
+      return;
+    }
     const pgI = e.target.closest('[data-prog]');
     if (pgI) { const id = pgI.getAttribute('data-prog'); sel = id; selLink = null; cycleProgress(id); return; }
     const lk = e.target.closest('[data-link]');
@@ -1851,7 +2029,7 @@ svg.addEventListener('pointerdown', e => {
   const ng = e.button === 0 ? e.target.closest('[data-id]') : null;
   if (ng) {
     const id = ng.getAttribute('data-id');
-    if (lastClick.id === id && now - lastClick.t < 420) { lastClick = { id: null, t: 0 }; startEdit(id); return; }
+    if (lastClick.id === id && now - lastClick.t < 420) { lastClick = { id: null, t: 0 }; if (e.target.closest('[data-img]')) openImgView(id); else startEdit(id); return; }
     lastClick = { id, t: now, x: e.clientX, y: e.clientY };
     sel = id;
     render();
@@ -1871,6 +2049,13 @@ svg.addEventListener('pointerdown', e => {
   try { svg.setPointerCapture(e.pointerId); } catch (err) {}
 });
 svg.addEventListener('pointermove', e => {
+  if (imgDrag) {
+    const dx = e.clientX - imgDrag.sx;
+    if (!imgDrag.moved) { if (Math.abs(dx) < 3) return; pushHistory(); imgDrag.moved = true; }
+    const n = doc.nodes[imgDrag.id];
+    if (n && n.img) { n.img.dw = Math.round(Math.max(40, Math.min(800, imgDrag.dw + 2 * dx / view.s))); render(); }
+    return;
+  }
   if (linking) {
     const w = toWorld(e.clientX, e.clientY);
     linking.px = w.x; linking.py = w.y;
@@ -1919,6 +2104,7 @@ svg.addEventListener('pointermove', e => {
   }
 });
 function endPointer(e) {
+  if (imgDrag) { const d = imgDrag; imgDrag = null; if (d.moved) changed(); }
   if (linking && linking.drag) {
     if (linking.moved) { if (linking.target) createLink(linking.from, linking.target); else cancelLinking(); }
     else { linking.drag = false; render(); toast(LINK_HINT); }
@@ -1951,6 +2137,7 @@ svg.addEventListener('wheel', e => {
 document.addEventListener('keydown', e => {
   if (e.target === editor || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   const k = e.key;
+  if (!imgView.hidden) { if (k === 'Escape' || k === ' ' || k === 'Enter') { e.preventDefault(); closeImgView(); } return; }
   if (!helpEl.hidden) { if (k === 'Escape' || k === 'F1') { e.preventDefault(); toggleHelp(false); } return; }
   if (linking) { if (k === 'Escape') { e.preventDefault(); cancelLinking(); } return; }
   if (!saveDlg.hidden) { if (k === 'Escape') closeSaveDlg(); return; }
